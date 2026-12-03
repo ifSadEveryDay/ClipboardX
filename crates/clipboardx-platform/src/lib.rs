@@ -18,20 +18,21 @@ pub use autofill::{AutofillAction, execute_account_autofill};
 pub use bridge::DesktopPlatformBridge;
 pub use clipboard::start_clipboard_watcher;
 pub use diagnostics::{DesktopSessionDiagnostics, DesktopSessionKind, collect_session_diagnostics};
+pub use ffi::native_drag::{NativeDragData, NativeDragOutcome, start_native_drag};
 pub use ffi::{
     HoverPopupPlacement, SingleInstanceGuard, WindowResizeEdge, apply_own_window_visual_bounds,
     begin_native_window_drag, begin_native_window_resize, bring_own_window_to_front,
     configure_custom_shadow_window, configure_transient_popup_window, cursor_screen_pos,
-    cursor_screen_y, foreground_caret_screen_rect, hide_hover_preview_popup, is_any_mouse_button_down,
-    is_cursor_over_hover_preview, is_cursor_over_own_window, is_left_mouse_button_down,
-    is_own_process_foreground, list_running_desktop_apps, local_utc_offset_seconds, monitor_work_area_at,
-    move_own_window_visual_to, own_window_monitor_work_area, own_window_visual_origin,
-    own_window_visual_rect, position_hover_preview_popup, predict_clamped_visual_origin,
-    remember_own_window_hwnd, reset_hover_preview_popup_hwnd, reset_transient_popup_hwnd,
-    resize_own_window_clamped, set_own_window_topmost, snap_capsule_after_drag,
-    trim_process_working_set, try_acquire_single_instance,
+    cursor_screen_y, foreground_caret_screen_rect, hide_hover_preview_popup,
+    is_any_mouse_button_down, is_cursor_over_hover_preview, is_cursor_over_own_window,
+    is_left_mouse_button_down, is_own_process_foreground, list_running_desktop_apps,
+    local_utc_offset_seconds, monitor_work_area_at, move_own_window_visual_to,
+    own_window_monitor_work_area, own_window_visual_origin, own_window_visual_rect,
+    position_hover_preview_popup, predict_clamped_visual_origin, remember_own_window_hwnd,
+    reset_hover_preview_popup_hwnd, reset_transient_popup_hwnd, resize_own_window_clamped,
+    set_own_window_topmost, snap_capsule_after_drag, trim_process_working_set,
+    try_acquire_single_instance,
 };
-pub use ffi::native_drag::{NativeDragData, NativeDragOutcome, start_native_drag};
 pub use hotkey::{
     CapturedHotkeyEvent, HotkeyCaptureGuard, HotkeyService, HotkeyTriggerStateMachine,
     is_reserved_system_hotkey, parse_hotkey, start_hotkey_capture,

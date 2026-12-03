@@ -156,7 +156,11 @@ mod windows_impl {
             })
         }
 
-        fn GetDataHere(&self, _pformatetc: *const FORMATETC, _pmedium: *mut STGMEDIUM) -> Result<()> {
+        fn GetDataHere(
+            &self,
+            _pformatetc: *const FORMATETC,
+            _pmedium: *mut STGMEDIUM,
+        ) -> Result<()> {
             Err(Error::from(E_NOTIMPL))
         }
 
@@ -220,7 +224,11 @@ mod windows_impl {
     struct DragSource {}
 
     impl IDropSource_Impl for DragSource_Impl {
-        fn QueryContinueDrag(&self, fescapepressed: BOOL, grfkeystate: MODIFIERKEYS_FLAGS) -> HRESULT {
+        fn QueryContinueDrag(
+            &self,
+            fescapepressed: BOOL,
+            grfkeystate: MODIFIERKEYS_FLAGS,
+        ) -> HRESULT {
             if fescapepressed.as_bool() {
                 DRAGDROP_S_CANCEL
             } else if grfkeystate.0 & MK_LBUTTON.0 == 0 {

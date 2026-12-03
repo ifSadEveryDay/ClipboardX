@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use clipboardx_model::{
     AppConfig, CapsuleExpandTrigger, HotkeyTriggerMode, LayoutSpec, Locale, PasteActionMode,
-    RgbHex, SettingsTab, ThemeId, ThemeMode, UiFontScale, PopupPosition, UpdateChannel, VaultUnlockPolicy,
-    WindowBlurBehavior,
+    PopupPosition, RgbHex, SettingsTab, ThemeId, ThemeMode, UiFontScale, UpdateChannel,
+    VaultUnlockPolicy, WindowBlurBehavior,
 };
 use clipboardx_ocr::InstalledOcrPlugin;
 use clipboardx_platform::{
