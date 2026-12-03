@@ -240,14 +240,10 @@ impl ClipboardService {
             (limit.saturating_mul(2)).max(limit)
         };
 
-        let exclude_favorites =
-            effective_tab == FilterTab::All && group_id.is_none() && !parsed.has_filters();
-
         let candidates = self.store.query_search_candidates(
             effective_tab,
             group_id,
             sql_query,
-            exclude_favorites,
             candidate_limit,
         )?;
         let ranked = filter_and_rank_candidates(candidates, &parsed);

@@ -24,7 +24,7 @@ fn make_service(
 }
 
 #[test]
-fn all_tab_hides_favorites_by_default_while_search_types_and_groups_include_them()
+fn all_tab_includes_favorites_alongside_search_types_and_groups()
 -> Result<(), Box<dyn std::error::Error>> {
     let (dir, svc) = make_service("filter_rules")?;
     let cfg = AppConfig::default();
@@ -75,10 +75,15 @@ fn all_tab_hides_favorites_by_default_while_search_types_and_groups_include_them
         return Err("expected normal_new_id to be inserted".into());
     };
 
-    // 1. Default "All" hides favorited items and sorts remaining items chronologically.
+    // 1. Default "All" lists favorited items inline in reverse-chronological order.
     let all_default = svc.query_summaries(FilterTab::All, None, "", 20)?;
     let all_ids: Vec<_> = all_default.iter().map(|it| it.id).collect();
-    assert_eq!(all_ids, vec![normal_new_id, normal_mid_id]);
+    assert_eq!(all_ids, vec![normal_new_id, normal_mid_id, fav_old_id]);
+    assert!(
+        all_default
+            .iter()
+            .any(|it| it.id == fav_old_id && it.is_pinned)
+    );
 
     // 2. "Favorites" shows only favorited items.
     let favorites_only = svc.query_summaries(FilterTab::Favorites, None, "", 20)?;
@@ -111,7 +116,7 @@ fn all_tab_hides_favorites_by_default_while_search_types_and_groups_include_them
     let group_ids: Vec<_> = group_items.iter().map(|it| it.id).collect();
     assert_eq!(group_ids, vec![normal_mid_id, fav_old_id]);
 
-    // 6. Unfavoriting restores the item to "All" and removes it from "Favorites".
+    // 6. Unfavoriting keeps the item in "All" and removes it from "Favorites".
     assert!(!svc.toggle_pin(fav_old_id)?);
     let all_after_unfav = svc.query_summaries(FilterTab::All, None, "", 20)?;
     assert_eq!(all_after_unfav.len(), 3);

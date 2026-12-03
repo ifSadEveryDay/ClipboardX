@@ -9,7 +9,7 @@ use clipboardx_ocr::InstalledOcrPlugin;
 use clipboardx_platform::{
     CapturedHotkeyEvent, DesktopSessionDiagnostics, DesktopSessionKind, HotkeyCaptureGuard,
     is_own_process_foreground, is_reserved_system_hotkey, list_running_desktop_apps,
-    open_external_url, start_hotkey_capture,
+    open_external_url, reveal_file_in_os, start_hotkey_capture,
 };
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::*;
@@ -1789,6 +1789,8 @@ impl SettingsView {
             thumb_ratio / sum_ratio,
         );
 
+        let data_dir_display = self.runtime.data_dir().display().to_string();
+        let data_dir_open = data_dir_display.clone();
         let rt_prune = Rc::clone(&self.runtime);
         let rt_days = Rc::clone(&self.runtime);
         let rt_items = Rc::clone(&self.runtime);
@@ -1892,6 +1894,44 @@ impl SettingsView {
                                 palette,
                             )),
                     ),
+            )
+            .child(section_header(
+                &t!("settings.storage.data_dir_title"),
+                Some(
+                    div()
+                        .id("settings-open-data-dir")
+                        .cursor_pointer()
+                        .text_size(px(10.0))
+                        .line_height(px(13.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(palette.text_secondary)
+                        .hover(|s| s.text_color(palette.text_primary))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !was_blind_drag_consumed()
+                                && let Err(err) = reveal_file_in_os(&data_dir_open)
+                            {
+                                tracing::warn!(error = %err, "open data directory failed");
+                                this.storage_status =
+                                    Some(t!("settings.storage.data_dir_open_failed").to_string());
+                                cx.notify();
+                            }
+                        }))
+                        .child(t!("settings.storage.data_dir_open").to_string())
+                        .into_any_element(),
+                ),
+                palette,
+            ))
+            .child(
+                soft_group(10.0, 12.0, 9.0, palette).child(
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .text_size(px(10.5))
+                        .line_height(px(15.0))
+                        .font_family(mono_font_family())
+                        .text_color(palette.text_primary)
+                        .child(data_dir_display),
+                ),
             )
             .child(section_header(
                 &t!("settings.storage.retention_title"),

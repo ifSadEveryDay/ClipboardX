@@ -153,10 +153,7 @@ impl HistoryStore {
         query: &str,
         limit: usize,
     ) -> Result<Vec<ClipSummary>, StorageError> {
-        let exclude_favorites =
-            tab == FilterTab::All && group_id.is_none() && query.trim().is_empty();
-        let candidates =
-            self.query_search_candidates(tab, group_id, query, exclude_favorites, limit)?;
+        let candidates = self.query_search_candidates(tab, group_id, query, limit)?;
         Ok(candidates.into_iter().map(|c| c.summary).collect())
     }
 
@@ -168,7 +165,6 @@ impl HistoryStore {
         tab: FilterTab,
         group_id: Option<GroupId>,
         query: &str,
-        exclude_favorites: bool,
         limit: usize,
     ) -> Result<Vec<SearchCandidate>, StorageError> {
         if tab == FilterTab::Accounts {
@@ -177,15 +173,14 @@ impl HistoryStore {
 
         let conn = self.lock_conn()?;
         let trimmed = query.trim();
-        let primary =
-            self.run_candidate_query(&conn, tab, group_id, trimmed, exclude_favorites, limit)?;
+        let primary = self.run_candidate_query(&conn, tab, group_id, trimmed, limit)?;
         if !primary.is_empty() || trimmed.is_empty() || trimmed.chars().count() > 24 {
             return Ok(primary);
         }
 
         // Subsequence fuzzy fallback when exact/FTS/LIKE recall yields zero rows on a short query.
         let fallback_limit = (limit.saturating_mul(3)).clamp(80, 240);
-        self.run_candidate_query(&conn, tab, group_id, "", exclude_favorites, fallback_limit)
+        self.run_candidate_query(&conn, tab, group_id, "", fallback_limit)
     }
 
     fn run_candidate_query(
@@ -194,7 +189,6 @@ impl HistoryStore {
         tab: FilterTab,
         group_id: Option<GroupId>,
         trimmed_query: &str,
-        exclude_favorites: bool,
         limit: usize,
     ) -> Result<Vec<SearchCandidate>, StorageError> {
         let mut clauses = Vec::new();
@@ -210,10 +204,6 @@ impl HistoryStore {
             FilterTab::Color => clauses.push("c.detected_subtype = 'color'".to_owned()),
             FilterTab::Files => clauses.push("c.kind = 'files'".to_owned()),
             FilterTab::Favorites => clauses.push("c.is_pinned = 1".to_owned()),
-        }
-
-        if exclude_favorites {
-            clauses.push("c.is_pinned = 0".to_owned());
         }
 
         if let Some(gid) = group_id {

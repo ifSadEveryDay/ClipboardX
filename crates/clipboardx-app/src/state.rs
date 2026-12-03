@@ -783,6 +783,11 @@ impl AppRuntime {
         Ok(())
     }
 
+    /// Root directory holding `config.toml`, both encrypted databases, blobs, and thumbnails.
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
     /// Default directory under user data directory for `.cbx` offline backup dialogs.
     pub fn backup_dir(&self) -> PathBuf {
         let dir = self.data_dir.join("backups");
