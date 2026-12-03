@@ -21,21 +21,9 @@ jobs:
           - os: macos-15
             target: macos-aarch64
             bin: clipboardx-app
-          - os: ubuntu-latest
-            target: linux-x86_64
-            bin: clipboardx-app
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Linux system libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libx11-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libgtk-3-dev libayatana-appindicator3-dev \
-            libxtst-dev libxdo-dev
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -179,33 +167,6 @@ jobs:
           cp -R ClipboardX.app dmg_root/
           ln -s /Applications dmg_root/Applications
           hdiutil create -volname "ClipboardX" -srcfolder dmg_root -ov -format UDZO dist/clipboardx-macos-aarch64.dmg
-
-      - name: Package Linux Tarball & AppImage
-        if: runner.os == 'Linux'
-        run: |
-          mkdir -p dist AppDir/usr/bin AppDir/usr/share/icons/hicolor/scalable/apps
-          tar -C target/release -czf dist/clipboardx-linux-x86_64.tar.gz ${{ matrix.bin }}
-          cp target/release/${{ matrix.bin }} AppDir/usr/bin/clipboardx-app
-          chmod +x AppDir/usr/bin/clipboardx-app
-          cp assets/brand/app_icon.svg AppDir/clipboardx.svg
-          cp assets/brand/app_icon.svg AppDir/usr/share/icons/hicolor/scalable/apps/clipboardx.svg
-          cat <<'EOF' > AppDir/clipboardx.desktop
-          [Desktop Entry]
-          Name=ClipboardX
-          Exec=clipboardx-app
-          Icon=clipboardx
-          Type=Application
-          Categories=Utility;
-          EOF
-          cat <<'EOF' > AppDir/AppRun
-          #!/bin/sh
-          HERE="$(dirname "$(readlink -f "$0")")"
-          exec "$HERE/usr/bin/clipboardx-app" "$@"
-          EOF
-          chmod +x AppDir/AppRun
-          curl -f -L -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x appimagetool
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir dist/clipboardx-linux-x86_64.AppImage
 
       - uses: actions/upload-artifact@v4
         with:
