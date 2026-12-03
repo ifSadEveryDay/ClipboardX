@@ -384,11 +384,6 @@ pub fn release_row_drag_handle() {
     ROW_DRAG_HANDLE_PRESSED.store(false, Ordering::Release);
 }
 
-/// Returns whether the current press started on a row drag handle.
-pub fn is_row_drag_handle_pressed() -> bool {
-    ROW_DRAG_HANDLE_PRESSED.load(Ordering::Acquire)
-}
-
 /// Resets blind-drag consumption flags on a fresh left-button press inside an interactive row or pill.
 pub fn reset_blind_drag_click_guard() {
     BLIND_DRAG_SHIELDED.store(false, Ordering::Release);

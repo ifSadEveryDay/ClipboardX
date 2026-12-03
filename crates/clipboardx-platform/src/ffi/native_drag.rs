@@ -289,9 +289,9 @@ mod tests {
         let bytes = encode_hdrop(&paths);
         assert_eq!(&bytes[0..4], &20u32.to_le_bytes());
         assert_eq!(&bytes[16..20], &1i32.to_le_bytes());
-        let list: Vec<u16> = bytes[DROPFILES_HEADER_LEN..]
-            .chunks_exact(2)
-            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        let list: Vec<u16> = (DROPFILES_HEADER_LEN..bytes.len())
+            .step_by(2)
+            .map(|ix| u16_at(&bytes, ix))
             .collect();
         let expected: Vec<u16> = "C:\\a.txt\0D:\\b\0\0".encode_utf16().collect();
         assert_eq!(list, expected);
