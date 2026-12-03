@@ -278,6 +278,15 @@ impl ClipboardService {
         Ok(self.store.move_pinned(id, step)?)
     }
 
+    /// Drops a pinned item into another pinned item's slot; returns `false` when nothing moved.
+    pub fn move_pinned_to(
+        &self,
+        id: ClipItemId,
+        target: ClipItemId,
+    ) -> Result<bool, ClipboardXError> {
+        Ok(self.store.move_pinned_to(id, target)?)
+    }
+
     pub fn update_alias(&self, id: ClipItemId, alias: &str) -> Result<(), ClipboardXError> {
         Ok(self.store.update_alias(id, alias.trim())?)
     }

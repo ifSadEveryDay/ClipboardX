@@ -431,6 +431,33 @@ impl HistoryStore {
         Ok(true)
     }
 
+    /// Moves pinned item `id` into the slot currently held by pinned item `target` (drag and
+    /// drop). Dragging downwards lands after `target`, upwards lands before it. Returns `false`
+    /// when either item is not pinned or both are the same item.
+    pub fn move_pinned_to(&self, id: ClipItemId, target: ClipItemId) -> Result<bool, StorageError> {
+        if id == target {
+            return Ok(false);
+        }
+        let mut conn = self.lock_conn()?;
+        let mut ids = load_pinned_ids(&conn)?;
+        let (Some(pos), Some(target_pos)) = (
+            ids.iter().position(|pid| *pid == id.0),
+            ids.iter().position(|pid| *pid == target.0),
+        ) else {
+            return Ok(false);
+        };
+        let moved = ids.remove(pos);
+        ids.insert(target_pos, moved);
+
+        let tx = conn
+            .transaction()
+            .map_err(|err| StorageError::Database(format!("drop pin tx failed: {err}")))?;
+        write_pin_orders(&tx, &ids)?;
+        tx.commit()
+            .map_err(|err| StorageError::Database(format!("drop pin commit failed: {err}")))?;
+        Ok(true)
+    }
+
     /// Updates an item's searchable alias/note.
     pub fn update_alias(&self, id: ClipItemId, alias: &str) -> Result<(), StorageError> {
         let conn = self.lock_conn()?;

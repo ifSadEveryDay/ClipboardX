@@ -312,6 +312,51 @@ fn pin_unpin_and_move_keep_compact_order_and_lists_put_pins_first() {
 }
 
 #[test]
+fn drag_drop_moves_pin_into_target_slot() {
+    let dir = temp_dir("drop").unwrap();
+    let store = open_store(&dir).unwrap();
+    let a = store.upsert_item(&record("alpha drop", 10)).unwrap();
+    let b = store.upsert_item(&record("bravo drop", 20)).unwrap();
+    let c = store.upsert_item(&record("charlie drop", 30)).unwrap();
+    let d = store.upsert_item(&record("delta drop", 40)).unwrap();
+    let loose = store.upsert_item(&record("echo loose", 50)).unwrap();
+    for id in [a, b, c, d] {
+        store.pin_item(id).unwrap();
+    }
+    assert_eq!(
+        ids(&store, FilterTab::All, "").unwrap(),
+        vec![a, b, c, d, loose]
+    );
+
+    // Dragging down lands after the target.
+    assert!(store.move_pinned_to(a, c).unwrap());
+    assert_eq!(
+        ids(&store, FilterTab::All, "").unwrap(),
+        vec![b, c, a, d, loose]
+    );
+    // Dragging up lands before the target.
+    assert!(store.move_pinned_to(d, b).unwrap());
+    assert_eq!(
+        ids(&store, FilterTab::All, "").unwrap(),
+        vec![d, b, c, a, loose]
+    );
+    assert_eq!(
+        pin_orders(&store, &[d, b, c, a]).unwrap(),
+        vec![Some(1), Some(2), Some(3), Some(4)]
+    );
+
+    // Self drops and drops involving unpinned items are no-ops.
+    assert!(!store.move_pinned_to(b, b).unwrap());
+    assert!(!store.move_pinned_to(loose, b).unwrap());
+    assert!(!store.move_pinned_to(b, loose).unwrap());
+    assert_eq!(
+        ids(&store, FilterTab::All, "").unwrap(),
+        vec![d, b, c, a, loose]
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn retention_and_clear_exempt_pinned_items() {
     let dir = temp_dir("prune").unwrap();
     let store = open_store(&dir).unwrap();
