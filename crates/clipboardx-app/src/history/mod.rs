@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use clipboardx_core::inspector::parse_data_image_uri;
 use clipboardx_model::{
     ClipItem, ClipItemId, ClipKind, ClipSummary, ClipboardPayload, FilterTab, Group, GroupId,
-    LayoutSpec, PlatformBridge, SmartSubtype, VaultEntry, VaultEntryId, VaultUnlockPolicy,
+    LayoutSpec, PinMove, PlatformBridge, SmartSubtype, VaultEntry, VaultEntryId, VaultUnlockPolicy,
 };
 use clipboardx_platform::{AutofillAction, open_external_url, reveal_file_in_os};
 use gpui_kit::assets::IconName;
@@ -460,7 +460,8 @@ impl HistoryPanel {
                 loaded_previews += 1;
                 let valid_cached = self.item_cache.get(&summary.id).is_some_and(|(it, _)| {
                     it.summary.updated_at_ms == summary.updated_at_ms
-                        && it.summary.is_pinned == summary.is_pinned
+                        && it.summary.is_favorite == summary.is_favorite
+                        && it.summary.pin_order == summary.pin_order
                         && it.summary.group_id == summary.group_id
                         && it.summary.alias == summary.alias
                         && it.summary.ocr_text == summary.ocr_text
@@ -609,7 +610,8 @@ impl HistoryPanel {
                     self.item_cache.get(&id).filter(|(it, _)| {
                         summary_hint.is_none_or(|s| {
                             it.summary.updated_at_ms == s.updated_at_ms
-                                && it.summary.is_pinned == s.is_pinned
+                                && it.summary.is_favorite == s.is_favorite
+                                && it.summary.pin_order == s.pin_order
                                 && it.summary.group_id == s.group_id
                                 && it.summary.alias == s.alias
                                 && it.summary.ocr_text == s.ocr_text
@@ -680,7 +682,8 @@ impl HistoryPanel {
                 }
                 let resolved = if let Some(cached) = self.item_cache.get(&id).filter(|(it, _)| {
                     it.summary.updated_at_ms == summary.updated_at_ms
-                        && it.summary.is_pinned == summary.is_pinned
+                        && it.summary.is_favorite == summary.is_favorite
+                        && it.summary.pin_order == summary.pin_order
                         && it.summary.group_id == summary.group_id
                         && it.summary.alias == summary.alias
                         && it.summary.ocr_text == summary.ocr_text
@@ -1062,15 +1065,72 @@ impl HistoryPanel {
         cx.notify();
     }
 
-    fn toggle_pin_selected(&mut self, cx: &mut Context<'_, Self>) {
+    fn toggle_favorite_selected(&mut self, cx: &mut Context<'_, Self>) {
         if let Some(idx) = self.active_index
             && let Some(RowEntry::Clip(summary)) = self.rows.get(idx)
         {
-            if let Err(err) = self.runtime.service.toggle_pin(summary.id) {
-                tracing::warn!(error = %err, "toggle pin failed");
+            if let Err(err) = self.runtime.service.toggle_favorite(summary.id) {
+                tracing::warn!(error = %err, "toggle favorite failed");
             } else {
                 self.refresh_items(cx);
             }
+        }
+    }
+
+    /// Pins (appending to the end of the pinned list) or unpins `id`, keeping it selected.
+    fn set_item_pinned(&mut self, id: ClipItemId, pinned: bool, cx: &mut Context<'_, Self>) {
+        let res = if pinned {
+            self.runtime.service.pin_item(id)
+        } else {
+            self.runtime.service.unpin_item(id)
+        };
+        if let Err(err) = res {
+            tracing::warn!(error = %err, "update pin failed");
+            return;
+        }
+        self.item_cache.remove(&id);
+        self.refresh_items(cx);
+        self.select_clip_by_id(id, cx);
+    }
+
+    /// Reorders a pinned item and keeps the selection on it.
+    fn move_pinned_item(&mut self, id: ClipItemId, step: PinMove, cx: &mut Context<'_, Self>) {
+        match self.runtime.service.move_pinned(id, step) {
+            Ok(true) => {
+                self.item_cache.remove(&id);
+                self.refresh_items(cx);
+                self.select_clip_by_id(id, cx);
+            }
+            Ok(false) => {}
+            Err(err) => tracing::warn!(error = %err, "move pinned item failed"),
+        }
+    }
+
+    /// Moves the keyboard-selected item when it is pinned.
+    fn move_selected_pin(&mut self, step: PinMove, cx: &mut Context<'_, Self>) {
+        if let Some(idx) = self.active_index
+            && let Some(RowEntry::Clip(summary)) = self.rows.get(idx)
+            && summary.is_pinned()
+        {
+            let id = summary.id;
+            self.move_pinned_item(id, step, cx);
+        }
+    }
+
+    /// Re-targets the active row onto clip `id` after a reload changed its position.
+    fn select_clip_by_id(&mut self, id: ClipItemId, cx: &mut Context<'_, Self>) {
+        let Some(ix) = self
+            .rows
+            .iter()
+            .position(|r| matches!(r, RowEntry::Clip(s) if s.id == id))
+        else {
+            return;
+        };
+        if self.active_index == Some(ix) {
+            self.list_state.scroll_to_reveal_item(ix);
+            cx.notify();
+        } else {
+            self.select_index(ix, cx);
         }
     }
 
@@ -1237,6 +1297,14 @@ impl HistoryPanel {
         }
 
         match key {
+            "up" if secondary && mods.shift => {
+                self.move_selected_pin(PinMove::Up, cx);
+                cx.stop_propagation();
+            }
+            "down" if secondary && mods.shift => {
+                self.move_selected_pin(PinMove::Down, cx);
+                cx.stop_propagation();
+            }
             "up" => {
                 if !self.rows.is_empty() {
                     let next = match self.active_index {
@@ -1321,7 +1389,7 @@ impl HistoryPanel {
                 cx.stop_propagation();
             }
             "p" if secondary => {
-                self.toggle_pin_selected(cx);
+                self.toggle_favorite_selected(cx);
                 cx.stop_propagation();
             }
             "e" if secondary => {
@@ -2489,10 +2557,16 @@ impl HistoryPanel {
         let win_h = LayoutSpec::WINDOW_HEIGHT;
         let menu_w = 156.0_f32;
         let est_h = match &row {
-            RowEntry::Clip(s) if s.kind == ClipKind::Image && !s.ocr_text.trim().is_empty() => {
-                202.0
+            RowEntry::Clip(s) => {
+                let ocr_extra = if s.kind == ClipKind::Image && !s.ocr_text.trim().is_empty() {
+                    22.0
+                } else {
+                    0.0
+                };
+                // Pin toggle row, plus three reorder rows while pinned.
+                let pin_extra = if s.is_pinned() { 4.0 * 26.0 } else { 26.0 };
+                180.0 + ocr_extra + pin_extra
             }
-            RowEntry::Clip(_) => 180.0,
             RowEntry::Vault(_) => 138.0,
         };
 
@@ -2525,7 +2599,8 @@ impl HistoryPanel {
         match row {
             RowEntry::Clip(summary) => {
                 let id = summary.id;
-                let is_pinned = summary.is_pinned;
+                let is_favorite = summary.is_favorite;
+                let is_pinned = summary.is_pinned();
                 let ocr_text = summary.ocr_text.trim().to_owned();
                 card = card
                     .child(ctx_menu_item(
@@ -2586,13 +2661,67 @@ impl HistoryPanel {
                         ))
                     })
                     .child(ctx_menu_item(
-                        "ctx-favorite",
+                        "ctx-pin",
                         if is_pinned {
+                            IconName::PinOff
+                        } else {
+                            IconName::Pin
+                        },
+                        &if is_pinned {
+                            t!("context_menu.unpin")
+                        } else {
+                            t!("context_menu.pin")
+                        },
+                        palette.text_primary,
+                        palette,
+                        cx.listener(move |this, _, _, cx| {
+                            this.context_menu = None;
+                            this.set_item_pinned(id, !is_pinned, cx);
+                        }),
+                    ))
+                    .when(is_pinned, |el| {
+                        el.child(ctx_menu_item(
+                            "ctx-pin-up",
+                            IconName::ArrowUp,
+                            &t!("context_menu.pin_move_up"),
+                            palette.text_primary,
+                            palette,
+                            cx.listener(move |this, _, _, cx| {
+                                this.context_menu = None;
+                                this.move_pinned_item(id, PinMove::Up, cx);
+                            }),
+                        ))
+                        .child(ctx_menu_item(
+                            "ctx-pin-down",
+                            IconName::ArrowDown,
+                            &t!("context_menu.pin_move_down"),
+                            palette.text_primary,
+                            palette,
+                            cx.listener(move |this, _, _, cx| {
+                                this.context_menu = None;
+                                this.move_pinned_item(id, PinMove::Down, cx);
+                            }),
+                        ))
+                        .child(ctx_menu_item(
+                            "ctx-pin-top",
+                            IconName::ArrowUpToLine,
+                            &t!("context_menu.pin_move_top"),
+                            palette.text_primary,
+                            palette,
+                            cx.listener(move |this, _, _, cx| {
+                                this.context_menu = None;
+                                this.move_pinned_item(id, PinMove::Top, cx);
+                            }),
+                        ))
+                    })
+                    .child(ctx_menu_item(
+                        "ctx-favorite",
+                        if is_favorite {
                             IconName::StarOff
                         } else {
                             IconName::Star
                         },
-                        &if is_pinned {
+                        &if is_favorite {
                             t!("context_menu.unfavorite")
                         } else {
                             t!("context_menu.favorite")
@@ -2601,7 +2730,7 @@ impl HistoryPanel {
                         palette,
                         cx.listener(move |this, _, _, cx| {
                             this.context_menu = None;
-                            let _ = this.runtime.service.toggle_pin(id);
+                            let _ = this.runtime.service.toggle_favorite(id);
                             this.refresh_items(cx);
                         }),
                     ))
@@ -3022,7 +3151,7 @@ impl HistoryPanel {
         let on_req_copy = Rc::clone(&self.on_request);
         let runtime_snippet = Rc::clone(&self.runtime);
         let runtime_ocr = Rc::clone(&self.runtime);
-        let runtime_pin = Rc::clone(&self.runtime);
+        let runtime_fav = Rc::clone(&self.runtime);
         let runtime_del = Rc::clone(&self.runtime);
         let weak_snippet = cx.weak_entity();
         let weak_save_img = cx.weak_entity();
@@ -3099,12 +3228,12 @@ impl HistoryPanel {
                 }
                 runtime_ocr.trigger_ocr_now(id);
             }),
-            on_toggle_pin: Rc::new(move |id| {
+            on_toggle_favorite: Rc::new(move |id| {
                 if was_blind_drag_consumed() {
                     return;
                 }
-                let _ = runtime_pin.service.toggle_pin(id);
-                runtime_pin.notify_ui(crate::state::UiEvent::HistoryUpdated);
+                let _ = runtime_fav.service.toggle_favorite(id);
+                runtime_fav.notify_ui(crate::state::UiEvent::HistoryUpdated);
             }),
             on_edit_alias: Rc::new(move |window, cx| {
                 if was_blind_drag_consumed() {
@@ -3989,7 +4118,8 @@ fn render_clip_row(
     };
 
     let id = summary.id;
-    let is_pinned = summary.is_pinned;
+    let is_pinned = summary.is_pinned();
+    let is_favorite = summary.is_favorite;
     let on_activate = Rc::clone(&actions.on_activate);
     let on_hover = Rc::clone(&actions.on_hover);
     let on_ctx = Rc::clone(&actions.on_context_menu);
@@ -4079,6 +4209,9 @@ fn render_clip_row(
                                 .gap(px(4.0))
                                 .min_w_0()
                                 .when(is_pinned, |el| {
+                                    el.child(kit_icon(IconName::Pin, 9.5, palette.accent_blue))
+                                })
+                                .when(is_favorite, |el| {
                                     el.child(kit_icon(
                                         IconName::StarFill,
                                         9.5,

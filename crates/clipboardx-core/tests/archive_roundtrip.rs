@@ -82,7 +82,7 @@ fn encrypted_cbx_archive_roundtrip_preserves_history_groups_and_vault_without_pl
         Ok(Some(id)) => id,
         other => panic!("ingest failed: {other:?}"),
     };
-    assert!(src_svc.toggle_pin(clip_id).is_ok());
+    assert!(src_svc.toggle_favorite(clip_id).is_ok());
     assert!(src_svc.update_alias(clip_id, "Brand Color").is_ok());
     assert!(src_svc.assign_group(clip_id, Some(gid)).is_ok());
 

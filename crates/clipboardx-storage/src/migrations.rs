@@ -1,6 +1,7 @@
 use clipboardx_model::StorageError;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
+/// Original v1 layout; kept verbatim so fresh databases replay the same steps as upgraded ones.
 const HISTORY_SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS schema_meta (
     key   TEXT PRIMARY KEY,
@@ -98,10 +99,91 @@ CREATE INDEX IF NOT EXISTS idx_vault_updated ON vault_entries(updated_at DESC);
 INSERT OR REPLACE INTO vault_meta(key, value) VALUES ('version', '1');
 "#;
 
-/// Applies initial schema migrations for `history.db`.
+/// Latest `history.db` schema version recorded in `schema_meta.version`.
+pub const HISTORY_SCHEMA_VERSION: i64 = 2;
+
+/// Brings `history.db` up to [`HISTORY_SCHEMA_VERSION`], applying each pending step once.
 pub fn migrate_history_db(conn: &Connection) -> Result<(), StorageError> {
-    conn.execute_batch(HISTORY_SCHEMA_V1)
-        .map_err(|err| StorageError::Database(format!("history migration failed: {err}")))
+    let current = history_schema_version(conn)?;
+    if current < 1 {
+        conn.execute_batch(HISTORY_SCHEMA_V1)
+            .map_err(|err| StorageError::Database(format!("history migration v1 failed: {err}")))?;
+    }
+    if current < 2 {
+        migrate_history_v1_to_v2(conn)?;
+    }
+    Ok(())
+}
+
+/// Reads the recorded `history.db` schema version (`0` for a brand-new database).
+pub fn history_schema_version(conn: &Connection) -> Result<i64, StorageError> {
+    let has_meta: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_meta'",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|err| StorageError::Database(format!("read schema_meta failed: {err}")))?;
+    if has_meta == 0 {
+        return Ok(0);
+    }
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM schema_meta WHERE key = 'version'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|err| StorageError::Database(format!("read schema version failed: {err}")))?;
+    Ok(raw.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0))
+}
+
+/// v2 separates favorites from fixed pin-to-top: renames `is_pinned` to `is_favorite` and adds
+/// a nullable `pin_order` (NULL = not pinned). Column checks keep a partially applied step safe.
+fn migrate_history_v1_to_v2(conn: &Connection) -> Result<(), StorageError> {
+    let map_err = |err: rusqlite::Error| {
+        StorageError::Database(format!("history migration v2 failed: {err}"))
+    };
+    let columns = clip_item_columns(conn)?;
+    let has = |name: &str| columns.iter().any(|c| c == name);
+
+    let mut sql = String::from("BEGIN IMMEDIATE;\n");
+    if has("is_pinned") && !has("is_favorite") {
+        sql.push_str("ALTER TABLE clip_items RENAME COLUMN is_pinned TO is_favorite;\n");
+    }
+    if !has("pin_order") {
+        sql.push_str("ALTER TABLE clip_items ADD COLUMN pin_order INTEGER NULL;\n");
+    }
+    sql.push_str(HISTORY_SCHEMA_V2_INDEXES);
+    sql.push_str(
+        "INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('version', '2');\nCOMMIT;",
+    );
+
+    if let Err(err) = conn.execute_batch(&sql) {
+        let _ = conn.execute_batch("ROLLBACK;");
+        return Err(map_err(err));
+    }
+    Ok(())
+}
+
+const HISTORY_SCHEMA_V2_INDEXES: &str = r#"
+DROP INDEX IF EXISTS idx_items_pinned_updated;
+CREATE INDEX IF NOT EXISTS idx_items_favorite_updated ON clip_items(is_favorite, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_items_pin_order ON clip_items(pin_order) WHERE pin_order IS NOT NULL;
+"#;
+
+fn clip_item_columns(conn: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(clip_items)")
+        .map_err(|err| StorageError::Database(format!("table_info prepare failed: {err}")))?;
+    let rows = stmt
+        .query_map([], |r| r.get::<_, String>(1))
+        .map_err(|err| StorageError::Database(format!("table_info query failed: {err}")))?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row.map_err(|err| StorageError::Database(err.to_string()))?);
+    }
+    Ok(out)
 }
 
 /// Applies initial schema migrations for `vault.db`.

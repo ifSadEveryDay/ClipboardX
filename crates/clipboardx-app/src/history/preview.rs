@@ -36,7 +36,7 @@ pub struct PreviewCallbacks {
     pub on_save_image: SaveImageAction,
     pub on_toggle_image_scale: AppAction,
     pub on_run_ocr: Rc<dyn Fn(ClipItemId)>,
-    pub on_toggle_pin: Rc<dyn Fn(ClipItemId)>,
+    pub on_toggle_favorite: Rc<dyn Fn(ClipItemId)>,
     pub on_edit_alias: WindowAction,
     pub on_edit_group: WindowAction,
     pub on_edit_content: WindowAction,
@@ -2151,7 +2151,7 @@ fn render_clean_action_bar(
     callbacks: &PreviewCallbacks,
 ) -> AnyElement {
     let id = item.summary.id;
-    let is_pinned = item.summary.is_pinned;
+    let is_favorite = item.summary.is_favorite;
     let has_alias = !item.summary.alias.trim().is_empty();
     let has_group = item.summary.group_id.is_some();
     let is_editable_text = matches!(item.summary.kind, ClipKind::Text | ClipKind::RichText);
@@ -2162,7 +2162,7 @@ fn render_clean_action_bar(
             SmartSubtype::Json | SmartSubtype::Code
         );
 
-    let on_pin = Rc::clone(&callbacks.on_toggle_pin);
+    let on_favorite = Rc::clone(&callbacks.on_toggle_favorite);
     let on_alias = Rc::clone(&callbacks.on_edit_alias);
     let on_group = Rc::clone(&callbacks.on_edit_group);
     let on_edit = Rc::clone(&callbacks.on_edit_content);
@@ -2193,13 +2193,13 @@ fn render_clean_action_bar(
                         .hover(|s| s.bg(palette.bg_elevated).text_color(palette.text_primary))
                         .text_size(crate::theme::fs(11.0))
                         .line_height(crate::theme::fs(14.0))
-                        .text_color(if is_pinned {
+                        .text_color(if is_favorite {
                             palette.accent_amber
                         } else {
                             palette.text_muted
                         })
-                        .on_click(move |_, _, _| on_pin(id))
-                        .child(if is_pinned {
+                        .on_click(move |_, _, _| on_favorite(id))
+                        .child(if is_favorite {
                             t!("footer.favorited_state").to_string()
                         } else {
                             t!("footer.favorite").to_string()
@@ -2879,7 +2879,8 @@ mod tests {
                 ocr_text: String::new(),
                 source_app_name: None,
                 byte_size: 7,
-                is_pinned: false,
+                is_favorite: false,
+                pin_order: None,
                 group_id: None,
                 created_at_ms: 0,
                 updated_at_ms: 0,

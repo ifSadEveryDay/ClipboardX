@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use clipboardx_model::{
     AppConfig, CapturedClipboardEvent, ClipItem, ClipItemId, ClipKind, ClipSummary,
-    ClipboardPayload, ClipboardXError, FilterTab, Group, GroupId, RetentionPolicy,
+    ClipboardPayload, ClipboardXError, FilterTab, Group, GroupId, PinMove, RetentionPolicy,
 };
 use clipboardx_storage::HistoryStore;
 use clipboardx_storage::crypto::sha256_hex;
@@ -258,8 +258,24 @@ impl ClipboardService {
         Ok(self.store.get_item(id)?)
     }
 
-    pub fn toggle_pin(&self, id: ClipItemId) -> Result<bool, ClipboardXError> {
-        Ok(self.store.toggle_pin(id)?)
+    /// Toggles the favorite (starred) flag and returns the new state.
+    pub fn toggle_favorite(&self, id: ClipItemId) -> Result<bool, ClipboardXError> {
+        Ok(self.store.toggle_favorite(id)?)
+    }
+
+    /// Fixes an item at the end of the pin-to-top list.
+    pub fn pin_item(&self, id: ClipItemId) -> Result<(), ClipboardXError> {
+        Ok(self.store.pin_item(id)?)
+    }
+
+    /// Releases an item from the pin-to-top list.
+    pub fn unpin_item(&self, id: ClipItemId) -> Result<(), ClipboardXError> {
+        Ok(self.store.unpin_item(id)?)
+    }
+
+    /// Reorders a pinned item; returns `false` when nothing moved.
+    pub fn move_pinned(&self, id: ClipItemId, step: PinMove) -> Result<bool, ClipboardXError> {
+        Ok(self.store.move_pinned(id, step)?)
     }
 
     pub fn update_alias(&self, id: ClipItemId, alias: &str) -> Result<(), ClipboardXError> {

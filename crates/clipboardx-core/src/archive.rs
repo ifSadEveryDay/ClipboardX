@@ -10,8 +10,8 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use clipboardx_model::{
     ArchiveError, ClipItem, ClipboardXError, Group, GroupId, VaultEntry, VaultEntryDraft,
 };
-use clipboardx_storage::HistoryStore;
 use clipboardx_storage::db::NewClipRecord;
+use clipboardx_storage::{HistoryStore, ImportedItemState};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -320,7 +320,13 @@ impl CbxArchive {
         // 3. Merge history items idempotently by content_hash.
         let mut history_imported = 0usize;
         let mut history_skipped_duplicates = 0usize;
-        for item in &bundle.history_items {
+        // Pinned items are appended in their archived pin order; the stable sort keeps the rest as exported.
+        let mut ordered_items: Vec<&ClipItem> = bundle.history_items.iter().collect();
+        ordered_items.sort_by_key(|item| match item.summary.pin_order {
+            Some(order) => (false, order),
+            None => (true, 0),
+        });
+        for item in ordered_items {
             let mapped_group = item
                 .summary
                 .group_id
@@ -355,11 +361,14 @@ impl CbxArchive {
 
             let inserted = history.import_item_idempotent(
                 &rec,
-                item.summary.is_pinned,
-                mapped_group,
-                &item.summary.alias,
-                &item.summary.ocr_text,
-                item.summary.created_at_ms,
+                &ImportedItemState {
+                    is_favorite: item.summary.is_favorite,
+                    pinned: item.summary.is_pinned(),
+                    group_id: mapped_group,
+                    alias: &item.summary.alias,
+                    ocr_text: &item.summary.ocr_text,
+                    created_at_ms: item.summary.created_at_ms,
+                },
             )?;
             if inserted {
                 history_imported += 1;

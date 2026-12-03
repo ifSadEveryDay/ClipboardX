@@ -99,7 +99,7 @@ fn deduplication_and_retention_exempt_pinned_items() {
         })
         .unwrap();
 
-    assert!(store.toggle_pin(id1).unwrap());
+    assert!(store.toggle_favorite(id1).unwrap());
     store.update_alias(id1, "keep-forever").unwrap();
 
     // Duplicate insertion bumps timestamp while preserving pin and alias.
@@ -156,7 +156,7 @@ fn deduplication_and_retention_exempt_pinned_items() {
     assert_eq!(pruned, 1);
 
     let loaded = store.get_item(id1).unwrap();
-    assert!(loaded.summary.is_pinned);
+    assert!(loaded.summary.is_favorite);
     assert_eq!(loaded.summary.alias, "keep-forever");
     assert_eq!(loaded.summary.use_count, 2);
 

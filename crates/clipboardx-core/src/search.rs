@@ -244,7 +244,9 @@ pub fn filter_and_rank_candidates(
         .collect();
 
     scored.sort_by(|a, b| {
-        b.0.cmp(&a.0)
+        pin_rank(&a.1)
+            .cmp(&pin_rank(&b.1))
+            .then_with(|| b.0.cmp(&a.0))
             .then_with(|| b.1.updated_at_ms.cmp(&a.1.updated_at_ms))
     });
     scored.into_iter().map(|(_, item)| item).collect()
@@ -370,6 +372,14 @@ fn extract_byte_window_snippet(text: &str, match_start: usize, match_end: usize)
     out.replace(['\r', '\n'], " ")
 }
 
+/// Sort key placing fixed pins first in ascending `pin_order`, ahead of every unpinned item.
+fn pin_rank(item: &ClipSummary) -> (bool, i64) {
+    match item.pin_order {
+        Some(order) => (false, order),
+        None => (true, 0),
+    }
+}
+
 fn matches_filter_tab(item: &ClipSummary, tab: FilterTab) -> bool {
     match tab {
         FilterTab::All | FilterTab::Accounts => true,
@@ -381,7 +391,7 @@ fn matches_filter_tab(item: &ClipSummary, tab: FilterTab) -> bool {
         ),
         FilterTab::Color => item.subtype == SmartSubtype::Color,
         FilterTab::Files => item.kind == ClipKind::Files,
-        FilterTab::Favorites => item.is_pinned,
+        FilterTab::Favorites => item.is_favorite,
     }
 }
 
@@ -404,7 +414,8 @@ mod tests {
                 ocr_text: String::new(),
                 thumb_ref: None,
                 source_app_name: Some("Editor".to_owned()),
-                is_pinned: false,
+                is_favorite: false,
+                pin_order: None,
                 group_id: None,
                 use_count: 1,
                 byte_size: full.len() as u64,

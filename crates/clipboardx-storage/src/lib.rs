@@ -12,6 +12,6 @@ pub mod migrations;
 pub mod vault;
 
 pub use crypto::{BlobStore, CryptoKeys, sha256_hex};
-pub use db::{HistoryStore, SearchCandidate};
+pub use db::{HistoryStore, ImportedItemState, SearchCandidate};
 pub use keyring::OsSecretStore;
 pub use vault::VaultStore;

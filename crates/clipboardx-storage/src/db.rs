@@ -2,8 +2,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use clipboardx_model::{
-    ClipItem, ClipItemId, ClipKind, ClipSummary, FilterTab, Group, GroupId, RetentionPolicy,
-    SmartSubtype, StorageError,
+    ClipItem, ClipItemId, ClipKind, ClipSummary, FilterTab, Group, GroupId, PinMove,
+    RetentionPolicy, SmartSubtype, StorageError,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -29,6 +29,21 @@ pub struct NewClipRecord {
     pub byte_size: u64,
     pub timestamp_ms: i64,
 }
+
+/// Per-item state restored from a `.cbx` archive alongside its [`NewClipRecord`].
+#[derive(Debug, Clone, Copy)]
+pub struct ImportedItemState<'a> {
+    pub is_favorite: bool,
+    /// Whether the archived item was pinned; imported pins are appended after local pins.
+    pub pinned: bool,
+    pub group_id: Option<GroupId>,
+    pub alias: &'a str,
+    pub ocr_text: &'a str,
+    pub created_at_ms: i64,
+}
+
+/// Display order shared by every list and search query: fixed pins first, then most recent.
+const LIST_ORDER_SQL: &str = "(c.pin_order IS NULL) ASC, c.pin_order ASC, c.updated_at DESC";
 
 /// Candidate row returned for full-text, pinyin, regex, and fuzzy search ranking.
 #[derive(Debug, Clone)]
@@ -89,7 +104,7 @@ impl HistoryStore {
     }
 
     /// Inserts a new item or bumps an existing duplicate (`content_hash`) to the top,
-    /// preserving `is_pinned`, `group_id`, `alias`, and `ocr_text`.
+    /// preserving `is_favorite`, `pin_order`, `group_id`, `alias`, and `ocr_text`.
     pub fn upsert_item(&self, rec: &NewClipRecord) -> Result<ClipItemId, StorageError> {
         let conn = self.lock_conn()?;
         let existing_id: Option<i64> = conn
@@ -203,7 +218,7 @@ impl HistoryStore {
             }
             FilterTab::Color => clauses.push("c.detected_subtype = 'color'".to_owned()),
             FilterTab::Files => clauses.push("c.kind = 'files'".to_owned()),
-            FilterTab::Favorites => clauses.push("c.is_pinned = 1".to_owned()),
+            FilterTab::Favorites => clauses.push("c.is_favorite = 1".to_owned()),
         }
 
         if let Some(gid) = group_id {
@@ -253,11 +268,11 @@ impl HistoryStore {
         let sql = format!(
             "SELECT c.id, c.content_hash, c.kind, c.detected_subtype, c.detected_lang,
                     c.preview_text, c.alias, c.ocr_text, c.thumb_ref, c.source_app_name,
-                    c.is_pinned, c.group_id, c.use_count, c.byte_size, c.meta_json,
-                    c.created_at, c.updated_at, c.search_text, c.pinyin_index
+                    c.is_favorite, c.group_id, c.use_count, c.byte_size, c.meta_json,
+                    c.created_at, c.updated_at, c.search_text, c.pinyin_index, c.pin_order
              FROM clip_items c
              {where_sql}
-             ORDER BY c.updated_at DESC
+             ORDER BY {LIST_ORDER_SQL}
              LIMIT ?{limit_idx}"
         );
 
@@ -267,7 +282,7 @@ impl HistoryStore {
 
         let rows = stmt
             .query_map(rusqlite::params_from_iter(bind_vals), |row| {
-                let summary = map_summary_row(row)?;
+                let summary = map_summary_row(row, 19)?;
                 let search_text: String = row.get(17)?;
                 let pinyin_index: String = row.get(18)?;
                 Ok(SearchCandidate {
@@ -301,8 +316,8 @@ impl HistoryStore {
             .prepare(
                 "SELECT id, content_hash, kind, detected_subtype, detected_lang,
                         preview_text, alias, ocr_text, thumb_ref, source_app_name,
-                        is_pinned, group_id, use_count, byte_size, meta_json,
-                        created_at, updated_at, search_text, payload_inline, blob_ref
+                        is_favorite, group_id, use_count, byte_size, meta_json,
+                        created_at, updated_at, search_text, payload_inline, blob_ref, pin_order
                  FROM clip_items
                  WHERE id = ?1",
             )
@@ -310,7 +325,7 @@ impl HistoryStore {
 
         let item = stmt
             .query_row(params![id.0], |row| {
-                let summary = map_summary_row(row)?;
+                let summary = map_summary_row(row, 20)?;
                 let full_text: String = row.get(17)?;
                 let payload_inline: Option<String> = row.get(18)?;
                 let blob_ref: Option<String> = row.get(19)?;
@@ -327,23 +342,93 @@ impl HistoryStore {
         item.ok_or_else(|| StorageError::NotFound(id.to_string()))
     }
 
-    /// Toggles the pinned status of an item and returns the updated state.
-    pub fn toggle_pin(&self, id: ClipItemId) -> Result<bool, StorageError> {
+    /// Toggles the favorite (starred) status of an item and returns the updated state.
+    pub fn toggle_favorite(&self, id: ClipItemId) -> Result<bool, StorageError> {
         let conn = self.lock_conn()?;
-        conn.execute(
-            "UPDATE clip_items SET is_pinned = CASE WHEN is_pinned = 0 THEN 1 ELSE 0 END WHERE id = ?1",
-            params![id.0],
-        )
-        .map_err(|err| StorageError::Database(format!("toggle_pin failed: {err}")))?;
+        let changed = conn
+            .execute(
+                "UPDATE clip_items SET is_favorite = CASE WHEN is_favorite = 0 THEN 1 ELSE 0 END WHERE id = ?1",
+                params![id.0],
+            )
+            .map_err(|err| StorageError::Database(format!("toggle_favorite failed: {err}")))?;
+        if changed == 0 {
+            return Err(StorageError::NotFound(id.to_string()));
+        }
 
-        let pinned: i64 = conn
+        let favorite: i64 = conn
             .query_row(
-                "SELECT is_pinned FROM clip_items WHERE id = ?1",
+                "SELECT is_favorite FROM clip_items WHERE id = ?1",
                 params![id.0],
                 |r| r.get(0),
             )
-            .map_err(|err| StorageError::Database(format!("read pin state failed: {err}")))?;
-        Ok(pinned != 0)
+            .map_err(|err| StorageError::Database(format!("read favorite state failed: {err}")))?;
+        Ok(favorite != 0)
+    }
+
+    /// Pins an item to the end of the fixed pin-to-top list. Already pinned items keep their slot.
+    pub fn pin_item(&self, id: ClipItemId) -> Result<(), StorageError> {
+        let conn = self.lock_conn()?;
+        let current = read_pin_order(&conn, id)?;
+        if current.is_some() {
+            return Ok(());
+        }
+        conn.execute(
+            "UPDATE clip_items
+             SET pin_order = (SELECT COALESCE(MAX(pin_order), 0) + 1 FROM clip_items)
+             WHERE id = ?1",
+            params![id.0],
+        )
+        .map_err(|err| StorageError::Database(format!("pin_item failed: {err}")))?;
+        Ok(())
+    }
+
+    /// Removes an item from the pinned list and renumbers remaining pins compactly from 1.
+    pub fn unpin_item(&self, id: ClipItemId) -> Result<(), StorageError> {
+        let mut conn = self.lock_conn()?;
+        if read_pin_order(&conn, id)?.is_none() {
+            return Ok(());
+        }
+        let mut ids = load_pinned_ids(&conn)?;
+        ids.retain(|pid| *pid != id.0);
+        let tx = conn
+            .transaction()
+            .map_err(|err| StorageError::Database(format!("unpin tx failed: {err}")))?;
+        tx.execute(
+            "UPDATE clip_items SET pin_order = NULL WHERE id = ?1",
+            params![id.0],
+        )
+        .map_err(|err| StorageError::Database(format!("unpin_item failed: {err}")))?;
+        write_pin_orders(&tx, &ids)?;
+        tx.commit()
+            .map_err(|err| StorageError::Database(format!("unpin commit failed: {err}")))?;
+        Ok(())
+    }
+
+    /// Moves a pinned item one step up/down or to the top of the pinned list, renumbering
+    /// compactly. Returns `false` when the item is not pinned or is already at the boundary.
+    pub fn move_pinned(&self, id: ClipItemId, step: PinMove) -> Result<bool, StorageError> {
+        let mut conn = self.lock_conn()?;
+        let mut ids = load_pinned_ids(&conn)?;
+        let Some(pos) = ids.iter().position(|pid| *pid == id.0) else {
+            return Ok(false);
+        };
+        let target = match step {
+            PinMove::Up | PinMove::Top if pos == 0 => return Ok(false),
+            PinMove::Down if pos + 1 >= ids.len() => return Ok(false),
+            PinMove::Up => pos - 1,
+            PinMove::Down => pos + 1,
+            PinMove::Top => 0,
+        };
+        let moved = ids.remove(pos);
+        ids.insert(target, moved);
+
+        let tx = conn
+            .transaction()
+            .map_err(|err| StorageError::Database(format!("move pin tx failed: {err}")))?;
+        write_pin_orders(&tx, &ids)?;
+        tx.commit()
+            .map_err(|err| StorageError::Database(format!("move pin commit failed: {err}")))?;
+        Ok(true)
     }
 
     /// Updates an item's searchable alias/note.
@@ -528,14 +613,15 @@ impl HistoryStore {
         Ok(())
     }
 
-    /// Clears all non-pinned and ungrouped history items and garbage-collects unreferenced blobs.
+    /// Clears all history items that are neither favorited, pinned, nor grouped and
+    /// garbage-collects unreferenced blobs.
     pub fn clear_unpinned(&self) -> Result<usize, StorageError> {
         let orphaned: Vec<(Option<String>, Option<String>)> = {
             let conn = self.lock_conn()?;
             let mut stmt = conn
                 .prepare(
                     "SELECT blob_ref, thumb_ref FROM clip_items
-                     WHERE is_pinned = 0 AND group_id IS NULL",
+                     WHERE is_favorite = 0 AND pin_order IS NULL AND group_id IS NULL",
                 )
                 .map_err(|err| StorageError::Database(format!("clear_unpinned prepare: {err}")))?;
             let rows = stmt
@@ -551,7 +637,7 @@ impl HistoryStore {
         let deleted = {
             let conn = self.lock_conn()?;
             conn.execute(
-                "DELETE FROM clip_items WHERE is_pinned = 0 AND group_id IS NULL",
+                "DELETE FROM clip_items WHERE is_favorite = 0 AND pin_order IS NULL AND group_id IS NULL",
                 [],
             )
             .map_err(|err| StorageError::Database(format!("clear_unpinned delete: {err}")))?
@@ -588,8 +674,8 @@ impl HistoryStore {
             .prepare(
                 "SELECT id, content_hash, kind, detected_subtype, detected_lang,
                         preview_text, alias, ocr_text, thumb_ref, source_app_name,
-                        is_pinned, group_id, use_count, byte_size, meta_json,
-                        created_at, updated_at, search_text, payload_inline, blob_ref
+                        is_favorite, group_id, use_count, byte_size, meta_json,
+                        created_at, updated_at, search_text, payload_inline, blob_ref, pin_order
                  FROM clip_items
                  ORDER BY updated_at ASC",
             )
@@ -597,7 +683,7 @@ impl HistoryStore {
 
         let rows = stmt
             .query_map([], |row| {
-                let summary = map_summary_row(row)?;
+                let summary = map_summary_row(row, 20)?;
                 let full_text: String = row.get(17)?;
                 let payload_inline: Option<String> = row.get(18)?;
                 let blob_ref: Option<String> = row.get(19)?;
@@ -618,18 +704,21 @@ impl HistoryStore {
     }
 
     /// Inserts an archived record idempotently by `content_hash`.
-    /// Existing items keep their current alias, pin state, and group assignment while filling blanks.
-    /// Returns `Ok(true)` if inserted as a new row, or `Ok(false)` if merged/skipped.
-    #[allow(clippy::too_many_arguments)]
+    /// Existing items keep their current alias, favorite/pin state, and group assignment while
+    /// filling blanks. Returns `Ok(true)` if inserted as a new row, or `Ok(false)` if merged/skipped.
     pub fn import_item_idempotent(
         &self,
         rec: &NewClipRecord,
-        is_pinned: bool,
-        group_id: Option<GroupId>,
-        alias: &str,
-        ocr_text: &str,
-        created_at_ms: i64,
+        state: &ImportedItemState<'_>,
     ) -> Result<bool, StorageError> {
+        let ImportedItemState {
+            is_favorite,
+            pinned,
+            group_id,
+            alias,
+            ocr_text,
+            created_at_ms,
+        } = *state;
         let conn = self.lock_conn()?;
         let existing: Option<(i64, String, String)> = conn
             .query_row(
@@ -666,9 +755,10 @@ impl HistoryStore {
                 content_hash, kind, detected_subtype, detected_lang,
                 preview_text, search_text, pinyin_index, ocr_text, alias,
                 payload_inline, blob_ref, thumb_ref, meta_json,
-                source_app_name, source_app_id, is_pinned, group_id,
-                byte_size, created_at, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+                source_app_name, source_app_id, is_favorite, group_id,
+                byte_size, created_at, updated_at, pin_order
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20,
+                CASE WHEN ?21 THEN (SELECT COALESCE(MAX(pin_order), 0) + 1 FROM clip_items) ELSE NULL END)",
             params![
                 rec.content_hash,
                 rec.kind.as_str(),
@@ -685,11 +775,12 @@ impl HistoryStore {
                 rec.meta_json,
                 rec.source_app_name,
                 rec.source_app_id,
-                i64::from(is_pinned),
+                i64::from(is_favorite),
                 group_id.map(|g| g.0),
                 rec.byte_size as i64,
                 created_at_ms,
                 rec.timestamp_ms,
+                pinned,
             ],
         )
         .map_err(|err| StorageError::Database(format!("import insert failed: {err}")))?;
@@ -724,7 +815,8 @@ impl HistoryStore {
         Ok(())
     }
 
-    /// Enforces retention limits (`max_days`, `max_items`) while keeping pinned and grouped items exempt.
+    /// Enforces retention limits (`max_days`, `max_items`) while keeping favorite, pinned, and
+    /// grouped items exempt.
     pub fn prune_retention(
         &self,
         policy: &RetentionPolicy,
@@ -737,12 +829,12 @@ impl HistoryStore {
                 .prepare(
                     "SELECT id, blob_ref, thumb_ref
                      FROM clip_items
-                     WHERE is_pinned = 0 AND group_id IS NULL
+                     WHERE is_favorite = 0 AND pin_order IS NULL AND group_id IS NULL
                        AND (
                          updated_at < ?1
                          OR id NOT IN (
                            SELECT id FROM clip_items
-                           WHERE is_pinned = 0 AND group_id IS NULL
+                           WHERE is_favorite = 0 AND pin_order IS NULL AND group_id IS NULL
                            ORDER BY updated_at DESC
                            LIMIT ?2
                          )
@@ -813,11 +905,53 @@ impl HistoryStore {
     }
 }
 
-fn map_summary_row(row: &Row<'_>) -> rusqlite::Result<ClipSummary> {
+fn read_pin_order(conn: &Connection, id: ClipItemId) -> Result<Option<i64>, StorageError> {
+    let row: Option<Option<i64>> = conn
+        .query_row(
+            "SELECT pin_order FROM clip_items WHERE id = ?1",
+            params![id.0],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|err| StorageError::Database(format!("read pin_order failed: {err}")))?;
+    row.ok_or_else(|| StorageError::NotFound(id.to_string()))
+}
+
+/// Loads pinned item IDs in display order.
+fn load_pinned_ids(conn: &Connection) -> Result<Vec<i64>, StorageError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id FROM clip_items WHERE pin_order IS NOT NULL ORDER BY pin_order ASC, id ASC",
+        )
+        .map_err(|err| StorageError::Database(format!("pinned ids prepare failed: {err}")))?;
+    let rows = stmt
+        .query_map([], |r| r.get::<_, i64>(0))
+        .map_err(|err| StorageError::Database(format!("pinned ids query failed: {err}")))?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row.map_err(|err| StorageError::Database(err.to_string()))?);
+    }
+    Ok(out)
+}
+
+/// Rewrites `pin_order` as `1..=n` following the given ID order.
+fn write_pin_orders(conn: &Connection, ids: &[i64]) -> Result<(), StorageError> {
+    let mut stmt = conn
+        .prepare("UPDATE clip_items SET pin_order = ?1 WHERE id = ?2")
+        .map_err(|err| StorageError::Database(format!("pin renumber prepare failed: {err}")))?;
+    for (slot, id) in ids.iter().enumerate() {
+        stmt.execute(params![slot as i64 + 1, id])
+            .map_err(|err| StorageError::Database(format!("pin renumber failed: {err}")))?;
+    }
+    Ok(())
+}
+
+/// Maps the shared 17 leading summary columns plus `pin_order` read from `pin_order_idx`.
+fn map_summary_row(row: &Row<'_>, pin_order_idx: usize) -> rusqlite::Result<ClipSummary> {
     let kind_str: String = row.get(2)?;
     let subtype_str: String = row.get(3)?;
     let group_id_opt: Option<i64> = row.get(11)?;
-    let is_pinned: i64 = row.get(10)?;
+    let is_favorite: i64 = row.get(10)?;
     let use_count: i64 = row.get(12)?;
     let byte_size: i64 = row.get(13)?;
 
@@ -832,7 +966,8 @@ fn map_summary_row(row: &Row<'_>) -> rusqlite::Result<ClipSummary> {
         ocr_text: row.get(7)?,
         thumb_ref: row.get(8)?,
         source_app_name: row.get(9)?,
-        is_pinned: is_pinned != 0,
+        is_favorite: is_favorite != 0,
+        pin_order: row.get(pin_order_idx)?,
         group_id: group_id_opt.map(GroupId),
         use_count: use_count.max(0) as u32,
         byte_size: byte_size.max(0) as u64,

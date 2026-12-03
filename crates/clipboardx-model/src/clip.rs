@@ -242,7 +242,13 @@ pub struct ClipSummary {
     pub ocr_text: String,
     pub thumb_ref: Option<String>,
     pub source_app_name: Option<String>,
-    pub is_pinned: bool,
+    /// Starred (收藏) state; independent from fixed pin-to-top ordering.
+    /// Archives written before v2 carry this flag as `is_pinned`.
+    #[serde(alias = "is_pinned")]
+    pub is_favorite: bool,
+    /// Fixed pin-to-top position (ascending); `None` means not pinned.
+    #[serde(default)]
+    pub pin_order: Option<i64>,
     pub group_id: Option<GroupId>,
     pub use_count: u32,
     pub byte_size: u64,
@@ -252,6 +258,22 @@ pub struct ClipSummary {
     /// Optional context snippet around a deep full-text or regex match beyond `preview_text`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub match_snippet: Option<String>,
+}
+
+impl ClipSummary {
+    /// Returns whether the item is fixed at the top of every list.
+    pub const fn is_pinned(&self) -> bool {
+        self.pin_order.is_some()
+    }
+}
+
+/// Reordering step applied to an item inside the fixed pin-to-top list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PinMove {
+    Up,
+    Down,
+    Top,
 }
 
 /// Full history item loaded on demand for right-pane preview and paste write-back.
