@@ -16,6 +16,9 @@ use gpui_kit::{
 static BLIND_DRAG_ACTIVE: AtomicBool = AtomicBool::new(false);
 static BLIND_DRAG_CONSUMED: AtomicBool = AtomicBool::new(false);
 static BLIND_DRAG_SHIELDED: AtomicBool = AtomicBool::new(false);
+/// Set while the left button is held on a history row's drag handle, so the press drags the
+/// item instead of the window.
+static ROW_DRAG_HANDLE_PRESSED: AtomicBool = AtomicBool::new(false);
 
 /// Built-in vector icons embedded into the application binary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -365,6 +368,27 @@ pub fn was_blind_drag_consumed() -> bool {
     BLIND_DRAG_CONSUMED.load(Ordering::Acquire)
 }
 
+/// Marks a left-button press on a row drag handle: blind window dragging stays off until release.
+pub fn press_row_drag_handle() {
+    ROW_DRAG_HANDLE_PRESSED.store(true, Ordering::Release);
+}
+
+/// Marks the current press as an item drag, so the release never activates (pastes) a row.
+pub fn mark_row_drag_started() {
+    ROW_DRAG_HANDLE_PRESSED.store(true, Ordering::Release);
+    BLIND_DRAG_CONSUMED.store(true, Ordering::Release);
+}
+
+/// Clears the row drag-handle press, e.g. after an outbound OS drag swallowed the release.
+pub fn release_row_drag_handle() {
+    ROW_DRAG_HANDLE_PRESSED.store(false, Ordering::Release);
+}
+
+/// Returns whether the current press started on a row drag handle.
+pub fn is_row_drag_handle_pressed() -> bool {
+    ROW_DRAG_HANDLE_PRESSED.load(Ordering::Acquire)
+}
+
 /// Resets blind-drag consumption flags on a fresh left-button press inside an interactive row or pill.
 pub fn reset_blind_drag_click_guard() {
     BLIND_DRAG_SHIELDED.store(false, Ordering::Release);
@@ -409,6 +433,7 @@ impl BlindDragTracker {
         self.dragging = false;
         BLIND_DRAG_ACTIVE.store(false, Ordering::Release);
         BLIND_DRAG_SHIELDED.store(false, Ordering::Release);
+        ROW_DRAG_HANDLE_PRESSED.store(false, Ordering::Release);
     }
 
     pub fn on_mouse_move(&mut self, ev: &MouseMoveEvent, window: &mut Window) -> bool {
@@ -416,7 +441,9 @@ impl BlindDragTracker {
             self.clear();
             return false;
         }
-        if BLIND_DRAG_SHIELDED.load(Ordering::Acquire) {
+        if BLIND_DRAG_SHIELDED.load(Ordering::Acquire)
+            || ROW_DRAG_HANDLE_PRESSED.load(Ordering::Acquire)
+        {
             return false;
         }
         if self.press_window_point.is_none() {

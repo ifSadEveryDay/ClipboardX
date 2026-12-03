@@ -2,6 +2,7 @@
 //! possible scope and carry an explicit `// SAFETY:` invariant comment.
 
 pub(crate) mod hotkey_hook;
+pub mod native_drag;
 
 use clipboardx_model::{ForegroundWindowToken, PlatformError};
 

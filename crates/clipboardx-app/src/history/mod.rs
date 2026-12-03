@@ -1,6 +1,7 @@
 pub mod preview;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -10,14 +11,18 @@ use clipboardx_model::{
     ClipItem, ClipItemId, ClipKind, ClipSummary, ClipboardPayload, FilterTab, Group, GroupId,
     LayoutSpec, PinMove, PlatformBridge, SmartSubtype, VaultEntry, VaultEntryId, VaultUnlockPolicy,
 };
-use clipboardx_platform::{AutofillAction, open_external_url, reveal_file_in_os};
+use clipboardx_platform::{
+    AutofillAction, NativeDragData, NativeDragOutcome, open_external_url, reveal_file_in_os,
+    start_native_drag,
+};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, Image, ImageFormat,
-    ImageSource, KeyDownEvent, ListAlignment, ListState, MouseButton, ObjectFit, Pixels, Point,
-    Render, SharedString, StyledText, Subscription, Task, Window, div, img, list, px,
+    AnyElement, App, Context, DragMoveEvent, Entity, FocusHandle, Focusable, FontWeight, Hsla,
+    Image, ImageFormat, ImageSource, KeyDownEvent, ListAlignment, ListState, MouseButton,
+    ObjectFit, Pixels, Point, Render, SharedString, StyledText, Subscription, Task, Window, div,
+    img, list, px,
 };
 use rust_i18n::t;
 
@@ -26,7 +31,8 @@ use crate::history::preview::{
     decode_base64_bytes, format_relative_time, render_preview_card,
 };
 use crate::icons::{
-    AppIcon, app_icon, input_shield, is_blind_dragging, kit_icon, reset_blind_drag_click_guard,
+    AppIcon, app_icon, input_shield, is_blind_dragging, kit_icon, mark_row_drag_started,
+    press_row_drag_handle, release_row_drag_handle, reset_blind_drag_click_guard,
     was_blind_drag_consumed,
 };
 use crate::shell::hover_preview_popup::HoverPreviewContent;
@@ -151,6 +157,10 @@ pub struct HistoryPanel {
     vault_has_passphrase: bool,
     cached_image: Option<(ClipItemId, Arc<Image>)>,
     copied_feedback: Option<(String, Instant)>,
+    /// True while an outbound OS drag session (item dragged out of the window) is running.
+    outbound_drag_active: bool,
+    /// Set once the platform reports that outbound drags are unavailable.
+    outbound_drag_unsupported: bool,
     copied_clear_task: Option<Task<()>>,
     vault_delete_confirm_task: Option<Task<()>>,
 }
@@ -270,6 +280,8 @@ impl HistoryPanel {
             vault_has_passphrase: false,
             cached_image: None,
             copied_feedback: None,
+            outbound_drag_active: false,
+            outbound_drag_unsupported: false,
             copied_clear_task: None,
             vault_delete_confirm_task: None,
         };
@@ -1094,6 +1106,95 @@ impl HistoryPanel {
     }
 
     /// Reorders a pinned item and keeps the selection on it.
+    /// Drops pinned item `id` into the slot of pinned item `target` (drag-to-reorder).
+    fn drop_pinned_onto(&mut self, id: ClipItemId, target: ClipItemId, cx: &mut Context<'_, Self>) {
+        match self.runtime.service.move_pinned_to(id, target) {
+            Ok(true) => {
+                self.item_cache.remove(&id);
+                self.refresh_items(cx);
+                self.select_clip_by_id(id, cx);
+            }
+            Ok(false) => {}
+            Err(err) => tracing::warn!(error = %err, "drop pinned item failed"),
+        }
+    }
+
+    /// Hands a row drag over to the OS once the pointer leaves the panel, so the item can be
+    /// dropped into another application.
+    fn on_row_drag_move(
+        &mut self,
+        ev: &DragMoveEvent<RowDrag>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.outbound_drag_active
+            || self.outbound_drag_unsupported
+            || ev.bounds.contains(&ev.event.position)
+        {
+            return;
+        }
+        let id = ev.drag(cx).id;
+        let Some(data) = self.outbound_drag_data(id) else {
+            return;
+        };
+        self.outbound_drag_active = true;
+        (self.on_request)(PanelRequest::HoverPreview(None));
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            // Runs outside any App borrow so the OS modal drag loop may pump window messages.
+            let outcome = start_native_drag(&data);
+            if outcome != NativeDragOutcome::Unsupported {
+                let _ = handle.update(cx, |_, window, cx| {
+                    cx.stop_active_drag(window);
+                });
+                release_row_drag_handle();
+            }
+            let _ = this.update(cx, |panel, cx| {
+                panel.outbound_drag_active = false;
+                if outcome == NativeDragOutcome::Unsupported {
+                    panel.outbound_drag_unsupported = true;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Builds the OS drag payload for an item: text as Unicode text, files as paths, and
+    /// images as a temporary PNG file.
+    fn outbound_drag_data(&self, id: ClipItemId) -> Option<NativeDragData> {
+        let payload = match self.runtime.service.load_payload_for_paste(id, false) {
+            Ok(payload) => payload,
+            Err(err) => {
+                tracing::warn!(error = %err, "load payload for drag failed");
+                return None;
+            }
+        };
+        match payload {
+            ClipboardPayload::Text { plain } | ClipboardPayload::RichText { plain, .. } => {
+                Some(NativeDragData::Text(plain))
+            }
+            ClipboardPayload::Files { paths } => Some(NativeDragData::Files(
+                paths.into_iter().map(PathBuf::from).collect(),
+            )),
+            ClipboardPayload::Image { png_bytes, .. } => {
+                let dir = std::env::temp_dir().join("ClipboardX-drag");
+                // Only the latest dragged image is kept on disk.
+                let _ = std::fs::remove_dir_all(&dir);
+                if let Err(err) = std::fs::create_dir_all(&dir) {
+                    tracing::warn!(error = %err, "create drag temp dir failed");
+                    return None;
+                }
+                let path = dir.join(format!("clipboardx-{}.png", id.0));
+                if let Err(err) = std::fs::write(&path, &png_bytes) {
+                    tracing::warn!(error = %err, "write drag image failed");
+                    return None;
+                }
+                Some(NativeDragData::Files(vec![path]))
+            }
+        }
+    }
+
     fn move_pinned_item(&mut self, id: ClipItemId, step: PinMove, cx: &mut Context<'_, Self>) {
         match self.runtime.service.move_pinned(id, step) {
             Ok(true) => {
@@ -1633,6 +1734,7 @@ impl Render for HistoryPanel {
 
         div()
             .id("clipboardx-history-root")
+            .on_drag_move(cx.listener(Self::on_row_drag_move))
             .track_focus(&self.focus_handle)
             .capture_key_down(cx.listener(Self::handle_capture_key_down))
             .relative()
@@ -2234,10 +2336,18 @@ impl Render for HistoryPanel {
                                                     .find(|g| g.id == gid)
                                                     .map(|g| g.name.as_str())
                                             });
+                                            let weak_drop = list_weak.clone();
+                                            let on_pin_drop: PinDropCb =
+                                                Rc::new(move |dragged, target, cx: &mut App| {
+                                                    let _ = weak_drop.update(cx, |panel, cx| {
+                                                        panel.drop_pinned_onto(dragged, target, cx);
+                                                    });
+                                                });
                                             let actions = ClipRowActions {
                                                 on_activate,
                                                 on_hover,
                                                 on_context_menu,
+                                                on_pin_drop,
                                             };
                                             render_clip_row(
                                                 ClipRowProps {
@@ -3989,6 +4099,53 @@ struct ClipRowActions {
     on_activate: RowIndexCb,
     on_hover: RowHoverCb,
     on_context_menu: RowContextMenuCb,
+    on_pin_drop: PinDropCb,
+}
+
+/// `(dragged, target)` when a pinned row is dropped onto another pinned row.
+type PinDropCb = Rc<dyn Fn(ClipItemId, ClipItemId, &mut App)>;
+
+/// Value carried while a history row is dragged by its leading icon.
+#[derive(Debug, Clone)]
+pub(crate) struct RowDrag {
+    id: ClipItemId,
+    pinned: bool,
+    title: SharedString,
+}
+
+/// Floating label that follows the pointer while a row is dragged inside the panel.
+struct RowDragGhost {
+    title: SharedString,
+    bg: Hsla,
+    fg: Hsla,
+}
+
+impl Render for RowDragGhost {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
+        div()
+            .max_w(px(260.0))
+            .px(px(10.0))
+            .py(px(5.0))
+            .rounded(px(8.0))
+            .bg(self.bg)
+            .text_color(self.fg)
+            .text_size(crate::theme::fs(11.0))
+            .line_height(crate::theme::fs(15.0))
+            .truncate()
+            .child(self.title.clone())
+    }
+}
+
+/// Shortens a row title for the drag ghost.
+fn drag_ghost_title(title: &str) -> SharedString {
+    const MAX_CHARS: usize = 40;
+    let single_line = title.lines().next().unwrap_or_default().trim();
+    if single_line.chars().count() > MAX_CHARS {
+        let cut: String = single_line.chars().take(MAX_CHARS).collect();
+        SharedString::from(format!("{cut}…"))
+    } else {
+        SharedString::from(single_line.to_owned())
+    }
 }
 
 /// Renders a `44px` history list row:
@@ -4130,6 +4287,33 @@ fn render_clip_row(
     let on_activate = Rc::clone(&actions.on_activate);
     let on_hover = Rc::clone(&actions.on_hover);
     let on_ctx = Rc::clone(&actions.on_context_menu);
+    let on_pin_drop = Rc::clone(&actions.on_pin_drop);
+    let drag_value = RowDrag {
+        id,
+        pinned: is_pinned,
+        title: drag_ghost_title(&display_title),
+    };
+    let ghost_bg = palette.bg_elevated;
+    let ghost_fg = palette.text_primary;
+    let drop_highlight = palette.bg_selected;
+    let left_slot = div()
+        .id(SharedString::from(format!("clip-drag-{}", id.0)))
+        .flex_shrink_0()
+        .cursor_grab()
+        .on_mouse_down(MouseButton::Left, |_, _, _| {
+            press_row_drag_handle();
+        })
+        .on_drag(drag_value, move |drag: &RowDrag, _offset, _window, cx| {
+            mark_row_drag_started();
+            let title = drag.title.clone();
+            cx.new(|_| RowDragGhost {
+                title,
+                bg: ghost_bg,
+                fg: ghost_fg,
+            })
+        })
+        .child(left_slot)
+        .into_any_element();
 
     let title_div = div()
         .flex_1()
@@ -4188,6 +4372,20 @@ fn render_clip_row(
         .on_mouse_down(MouseButton::Right, move |ev, _, cx| {
             cx.stop_propagation();
             on_ctx(ix, ev.position, cx);
+        })
+        .when(is_pinned, |el| {
+            el.drag_over::<RowDrag>(move |style, drag, _, _| {
+                if drag.pinned && drag.id != id {
+                    style.bg(drop_highlight).rounded(px(9.0))
+                } else {
+                    style
+                }
+            })
+            .on_drop(move |drag: &RowDrag, _, cx| {
+                if drag.pinned && drag.id != id {
+                    on_pin_drop(drag.id, id, cx);
+                }
+            })
         })
         .child(
             div()

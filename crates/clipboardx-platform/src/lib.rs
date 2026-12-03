@@ -31,6 +31,7 @@ pub use ffi::{
     resize_own_window_clamped, set_own_window_topmost, snap_capsule_after_drag,
     trim_process_working_set, try_acquire_single_instance,
 };
+pub use ffi::native_drag::{NativeDragData, NativeDragOutcome, start_native_drag};
 pub use hotkey::{
     CapturedHotkeyEvent, HotkeyCaptureGuard, HotkeyService, HotkeyTriggerStateMachine,
     is_reserved_system_hotkey, parse_hotkey, start_hotkey_capture,
