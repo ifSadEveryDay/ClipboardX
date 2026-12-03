@@ -2762,7 +2762,7 @@ impl HistoryPanel {
                             el.child(ctx_menu_item(
                                 "ctx-edit-content",
                                 IconName::FileCode,
-                                "编辑内容",
+                                &t!("context_menu.edit_content"),
                                 palette.text_primary,
                                 palette,
                                 cx.listener(|this, _, win, cx| {
@@ -3788,7 +3788,7 @@ impl HistoryPanel {
                                     .line_height(crate::theme::fs(17.0))
                                     .font_weight(ui_weight_bold())
                                     .text_color(palette.text_primary)
-                                    .child("编辑内容"),
+                                    .child(t!("content_editor.title").to_string()),
                             )
                             .child(
                                 div()
@@ -3827,7 +3827,7 @@ impl HistoryPanel {
                                             this.format_content_editor(win, cx);
                                         }
                                     }))
-                                    .child("格式化"),
+                                    .child(t!("content_editor.format").to_string()),
                             )
                             .child(
                                 div()
@@ -3847,7 +3847,7 @@ impl HistoryPanel {
                                             this.trim_content_editor(win, cx);
                                         }
                                     }))
-                                    .child("去首尾空格"),
+                                    .child(t!("content_editor.trim").to_string()),
                             ),
                     ),
             )
@@ -3894,14 +3894,21 @@ impl HistoryPanel {
                             .text_size(crate::theme::fs(10.0))
                             .line_height(crate::theme::fs(13.0))
                             .text_color(palette.accent_blue)
-                            .child(format!("编辑中 · {line_count} 行 · {char_count} 字符")),
+                            .child(
+                                t!(
+                                    "content_editor.status",
+                                    lines = line_count,
+                                    chars = char_count
+                                )
+                                .to_string(),
+                            ),
                     )
                     .child(
                         div()
                             .text_size(crate::theme::fs(10.0))
                             .line_height(crate::theme::fs(13.0))
                             .text_color(palette.text_muted)
-                            .child("Esc 放弃 · Ctrl+Enter 保存"),
+                            .child(t!("content_editor.hint").to_string()),
                     ),
             )
             .child(

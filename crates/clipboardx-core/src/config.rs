@@ -26,8 +26,15 @@ impl ConfigStore {
         }
         let raw = fs::read_to_string(&self.path)
             .map_err(|err| ClipboardXError::Config(format!("read config failed: {err}")))?;
-        match toml::from_str(&raw) {
-            Ok(cfg) => Ok(cfg),
+        match toml::from_str::<AppConfig>(&raw) {
+            Ok(mut cfg) => {
+                if cfg.migrate()
+                    && let Err(err) = self.save(&cfg)
+                {
+                    tracing::warn!(error = %err, "failed to persist migrated config.toml");
+                }
+                Ok(cfg)
+            }
             Err(err) => {
                 tracing::warn!(
                     error = %err,
@@ -88,5 +95,29 @@ mod tests {
         assert_eq!(partial.retention.max_days, 90);
         assert_eq!(partial.retention.max_items, 2000);
         assert_eq!(partial.vault_timeout_minutes, 10);
+    }
+
+    #[test]
+    fn legacy_config_with_auto_update_on_is_migrated_off_and_saved() {
+        let dir = std::env::temp_dir().join(format!("clipboardx_cfg_mig_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let legacy = AppConfig {
+            background_auto_update: true,
+            config_revision: 0,
+            ..AppConfig::default()
+        };
+        std::fs::write(&path, toml::to_string_pretty(&legacy).unwrap()).unwrap();
+
+        let store = ConfigStore::new(path.clone());
+        let loaded = store.load_or_default().unwrap();
+        assert!(!loaded.background_auto_update);
+        assert_eq!(loaded.config_revision, clipboardx_model::CONFIG_REVISION);
+
+        let raw = std::fs::read_to_string(&path).unwrap();
+        let on_disk: AppConfig = toml::from_str(&raw).unwrap();
+        assert_eq!(on_disk.config_revision, clipboardx_model::CONFIG_REVISION);
+        assert!(!on_disk.background_auto_update);
+        let _ = fs::remove_dir_all(dir);
     }
 }

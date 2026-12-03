@@ -155,6 +155,38 @@ impl UiFontScale {
     }
 }
 
+/// Where the floating panel appears when it is summoned by the hotkey or tray.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PopupPosition {
+    /// Keeps the original behaviour: centered, or expanded from the docked capsule.
+    #[default]
+    Default,
+    /// Opens next to the mouse pointer.
+    FollowMouse,
+    /// Opens next to the text caret of the focused app, falling back to the mouse pointer.
+    FollowCaret,
+}
+
+impl PopupPosition {
+    pub const ALL: &'static [Self] = &[Self::Default, Self::FollowMouse, Self::FollowCaret];
+
+    pub const fn i18n_key(self) -> &'static str {
+        match self {
+            Self::Default => "settings.general.popup_position_default",
+            Self::FollowMouse => "settings.general.popup_position_mouse",
+            Self::FollowCaret => "settings.general.popup_position_caret",
+        }
+    }
+
+    pub const fn follows_pointer(self) -> bool {
+        !matches!(self, Self::Default)
+    }
+}
+
+/// Current on-disk config schema revision. Bump when a stored value needs a one-time rewrite.
+pub const CONFIG_REVISION: u32 = 2;
+
 /// Retention and size bounds for clipboard history pruning.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -205,6 +237,8 @@ pub struct AppConfig {
     pub window_vibrancy: bool,
     #[serde(default)]
     pub font_scale: UiFontScale,
+    #[serde(default)]
+    pub popup_position: PopupPosition,
     pub vault_unlock_policy: VaultUnlockPolicy,
     pub vault_timeout_minutes: u32,
     pub ignore_confidential_clipboard: bool,
@@ -217,6 +251,25 @@ pub struct AppConfig {
     pub update_channel: UpdateChannel,
     #[serde(default)]
     pub ignored_update_version: Option<String>,
+    /// Schema revision of the stored file; `0` for files written before revisions existed.
+    #[serde(default)]
+    pub config_revision: u32,
+}
+
+impl AppConfig {
+    /// Applies one-time value rewrites for configs saved by older builds.
+    /// Returns `true` when anything changed and the file should be saved again.
+    pub fn migrate(&mut self) -> bool {
+        if self.config_revision >= CONFIG_REVISION {
+            return false;
+        }
+        if self.config_revision < 2 {
+            // Revision 2: background update checks became opt-in.
+            self.background_auto_update = false;
+        }
+        self.config_revision = CONFIG_REVISION;
+        true
+    }
 }
 
 impl Default for AppConfig {
@@ -247,6 +300,7 @@ impl Default for AppConfig {
             light_theme: ThemeId::MinimalLight,
             window_vibrancy: false,
             font_scale: UiFontScale::Standard,
+            popup_position: PopupPosition::Default,
             vault_unlock_policy: VaultUnlockPolicy::PromptWithTimeout,
             vault_timeout_minutes: 10,
             ignore_confidential_clipboard: true,
@@ -261,9 +315,10 @@ impl Default for AppConfig {
             retention: RetentionPolicy::default(),
             auto_ocr_native: true,
             active_ocr_plugin: None,
-            background_auto_update: true,
+            background_auto_update: false,
             update_channel: UpdateChannel::Stable,
             ignored_update_version: None,
+            config_revision: CONFIG_REVISION,
         }
     }
 }
@@ -281,6 +336,33 @@ mod tests {
         assert!(cfg.restore_clipboard_after_autofill);
         assert!(!cfg.window_vibrancy);
         assert_eq!(cfg.font_scale, UiFontScale::Standard);
+        assert_eq!(cfg.popup_position, PopupPosition::Default);
+        assert!(!cfg.background_auto_update);
+        assert_eq!(cfg.config_revision, CONFIG_REVISION);
+    }
+
+    #[test]
+    fn migrate_turns_off_auto_update_once_for_legacy_configs() {
+        let mut legacy = AppConfig {
+            background_auto_update: true,
+            config_revision: 0,
+            ..AppConfig::default()
+        };
+        assert!(legacy.migrate());
+        assert!(!legacy.background_auto_update);
+        assert_eq!(legacy.config_revision, CONFIG_REVISION);
+
+        // A user who re-enables updates afterwards keeps that choice.
+        legacy.background_auto_update = true;
+        assert!(!legacy.migrate());
+        assert!(legacy.background_auto_update);
+    }
+
+    #[test]
+    fn popup_position_follows_pointer_only_when_not_default() {
+        assert!(!PopupPosition::Default.follows_pointer());
+        assert!(PopupPosition::FollowMouse.follows_pointer());
+        assert!(PopupPosition::FollowCaret.follows_pointer());
     }
 
     #[test]

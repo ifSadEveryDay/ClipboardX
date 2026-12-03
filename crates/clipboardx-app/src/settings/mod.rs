@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use clipboardx_model::{
     AppConfig, CapsuleExpandTrigger, HotkeyTriggerMode, LayoutSpec, Locale, PasteActionMode,
-    RgbHex, SettingsTab, ThemeId, ThemeMode, UiFontScale, UpdateChannel, VaultUnlockPolicy,
+    RgbHex, SettingsTab, ThemeId, ThemeMode, UiFontScale, PopupPosition, UpdateChannel, VaultUnlockPolicy,
     WindowBlurBehavior,
 };
 use clipboardx_ocr::InstalledOcrPlugin;
@@ -897,6 +897,21 @@ impl SettingsView {
         palette: &ThemePalette,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
+        let popup_position_items = PopupPosition::ALL
+            .iter()
+            .map(|&pos| {
+                let rt = Rc::clone(&self.runtime);
+                let handler: SegmentClickHandler = Rc::new(cx.listener(move |_, _, _, cx| {
+                    rt.update_config(|c| c.popup_position = pos);
+                    cx.notify();
+                }));
+                (
+                    t!(pos.i18n_key()).to_string(),
+                    cfg.popup_position == pos,
+                    handler,
+                )
+            })
+            .collect();
         let rt_blur = Rc::clone(&self.runtime);
         let rt_cap_trig = Rc::clone(&self.runtime);
         let rt_edge_snap = Rc::clone(&self.runtime);
@@ -1032,6 +1047,16 @@ impl SettingsView {
                         })),
                     ),
                 ],
+                palette,
+            ))
+            .child(section_header(
+                &t!("settings.general.popup_position"),
+                None,
+                palette,
+            ))
+            .child(clean_segment_bar(
+                palette.bg_code,
+                popup_position_items,
                 palette,
             ))
             .child(section_header(
