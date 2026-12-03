@@ -346,7 +346,7 @@ pub fn render_vault_list_row(
     div()
         .id(SharedString::from(format!("vault-row-{}", entry.id.0)))
         .w_full()
-        .h(px(44.0))
+        .h(crate::theme::fs(44.0))
         .pb(px(2.0))
         .on_hover(move |hovered, _, cx| {
             if !is_blind_dragging() {
@@ -386,7 +386,7 @@ pub fn render_vault_list_row(
                         .items_center()
                         .justify_center()
                         .font_family(mono_font_family())
-                        .text_size(px(9.0))
+                        .text_size(crate::theme::fs(9.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(badge_fg)
                         .child(monogram),
@@ -401,8 +401,8 @@ pub fn render_vault_list_row(
                         .gap(px(2.0))
                         .child(
                             div()
-                                .text_size(px(12.0))
-                                .line_height(px(15.0))
+                                .text_size(crate::theme::fs(12.0))
+                                .line_height(crate::theme::fs(15.0))
                                 .font_weight(if is_active {
                                     FontWeight::MEDIUM
                                 } else {
@@ -414,8 +414,8 @@ pub fn render_vault_list_row(
                         )
                         .child(
                             div()
-                                .text_size(px(10.0))
-                                .line_height(px(13.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(13.0))
                                 .text_color(palette.text_muted)
                                 .truncate()
                                 .child(subtitle),
@@ -425,8 +425,8 @@ pub fn render_vault_list_row(
                     el.child(
                         div()
                             .flex_shrink_0()
-                            .text_size(px(10.0))
-                            .line_height(px(13.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(13.0))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(palette.accent_blue)
                             .child(t!("footer.autofill").to_string()),
@@ -437,8 +437,8 @@ pub fn render_vault_list_row(
                         div()
                             .flex_shrink_0()
                             .font_family(mono_font_family())
-                            .text_size(px(9.5))
-                            .line_height(px(12.0))
+                            .text_size(crate::theme::fs(9.5))
+                            .line_height(crate::theme::fs(12.0))
                             .text_color(palette.text_muted)
                             .child(format!("^{}", ix + 1)),
                     )
@@ -499,21 +499,21 @@ pub fn render_vault_right_pane(
                     .items_center()
                     .justify_center()
                     .font_family(mono_font_family())
-                    .text_size(px(11.0))
+                    .text_size(crate::theme::fs(11.0))
                     .font_weight(FontWeight::BOLD)
                     .text_color(palette.accent_amber)
                     .child("KEY"),
             )
             .child(
                 div()
-                    .text_size(px(13.0))
+                    .text_size(crate::theme::fs(13.0))
                     .font_weight(ui_weight_bold())
                     .text_color(palette.text_primary)
                     .child(t!("vault.empty_title").to_string()),
             )
             .child(
                 div()
-                    .text_size(px(11.0))
+                    .text_size(crate::theme::fs(11.0))
                     .text_color(palette.text_muted)
                     .text_center()
                     .child(t!("vault.empty_hint").to_string()),
@@ -593,8 +593,8 @@ fn render_locked_card(
                         )
                         .child(
                             div()
-                                .text_size(px(11.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.text_secondary)
                                 .child("账号保险箱"),
@@ -607,8 +607,8 @@ fn render_locked_card(
                         .rounded(px(4.0))
                         .bg(palette.bg_elevated)
                         .font_family(mono_font_family())
-                        .text_size(px(9.0))
-                        .line_height(px(12.0))
+                        .text_size(crate::theme::fs(9.0))
+                        .line_height(crate::theme::fs(12.0))
                         .text_color(palette.text_muted)
                         .child("Argon2id · AES-256"),
                 ),
@@ -630,7 +630,7 @@ fn render_locked_card(
                         .items_center()
                         .justify_center()
                         .font_family(mono_font_family())
-                        .text_size(px(12.0))
+                        .text_size(crate::theme::fs(12.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(palette.accent_amber)
                         .child("KEY"),
@@ -643,16 +643,16 @@ fn render_locked_card(
                         .gap(px(3.0))
                         .child(
                             div()
-                                .text_size(px(15.0))
-                                .line_height(px(20.0))
+                                .text_size(crate::theme::fs(15.0))
+                                .line_height(crate::theme::fs(20.0))
                                 .font_weight(ui_weight_bold())
                                 .text_color(palette.text_primary)
                                 .child(title),
                         )
                         .child(
                             div()
-                                .text_size(px(11.0))
-                                .line_height(px(15.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(15.0))
                                 .text_color(palette.text_secondary)
                                 .text_center()
                                 .child(hint),
@@ -690,8 +690,8 @@ fn render_locked_card(
                                 .rounded(px(5.0))
                                 .bg(palette.bg_elevated)
                                 .hover(|s| s.bg(palette.bg_hover))
-                                .text_size(px(9.0))
-                                .line_height(px(12.0))
+                                .text_size(crate::theme::fs(9.0))
+                                .line_height(crate::theme::fs(12.0))
                                 .text_color(palette.text_muted)
                                 .on_click(move |_, win, cx| on_toggle_mask(win, cx))
                                 .child(if state.reveal_unlock_passphrase {
@@ -708,8 +708,8 @@ fn render_locked_card(
                                 .rounded(px(4.0))
                                 .bg(palette.bg_surface)
                                 .font_family(mono_font_family())
-                                .text_size(px(9.0))
-                                .line_height(px(12.0))
+                                .text_size(crate::theme::fs(9.0))
+                                .line_height(crate::theme::fs(12.0))
                                 .text_color(palette.text_muted)
                                 .child("Enter"),
                         ),
@@ -717,7 +717,7 @@ fn render_locked_card(
                 .when_some(state.unlock_error.clone(), |el, err| {
                     el.child(
                         div()
-                            .text_size(px(10.0))
+                            .text_size(crate::theme::fs(10.0))
                             .text_color(palette.accent_red)
                             .text_center()
                             .child(err),
@@ -735,7 +735,7 @@ fn render_locked_card(
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(12.0))
+                        .text_size(crate::theme::fs(12.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.accent_on_primary)
                         .on_click(move |_, window, cx| on_unlock(window, cx))
@@ -760,8 +760,8 @@ fn render_locked_card(
                             .rounded(px(7.0))
                             .bg(palette.bg_elevated)
                             .hover(|s| s.bg(palette.bg_hover))
-                            .text_size(px(10.0))
-                            .line_height(px(13.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(13.0))
                             .text_color(palette.text_secondary)
                             .on_click(move |_, window, cx| on_trusted(window, cx))
                             .child(t!("vault.trusted_unlock_btn").to_string()),
@@ -777,7 +777,7 @@ fn render_locked_card(
                             .rounded(px(7.0))
                             .bg(palette.bg_elevated)
                             .hover(|s| s.bg(palette.bg_hover))
-                            .text_size(px(10.0))
+                            .text_size(crate::theme::fs(10.0))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(palette.accent_red)
                             .on_click(move |_, window, cx| on_reset(window, cx))
@@ -863,7 +863,7 @@ fn render_entry_detail_card(
                                 .items_center()
                                 .justify_center()
                                 .font_family(mono_font_family())
-                                .text_size(px(12.0))
+                                .text_size(crate::theme::fs(12.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(badge_fg)
                                 .child(monogram),
@@ -877,8 +877,8 @@ fn render_entry_detail_card(
                                 .gap(px(2.0))
                                 .child(
                                     div()
-                                        .text_size(px(14.0))
-                                        .line_height(px(18.0))
+                                        .text_size(crate::theme::fs(14.0))
+                                        .line_height(crate::theme::fs(18.0))
                                         .font_weight(ui_weight_bold())
                                         .text_color(palette.text_primary)
                                         .truncate()
@@ -886,8 +886,8 @@ fn render_entry_detail_card(
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(10.0))
-                                        .line_height(px(13.0))
+                                        .text_size(crate::theme::fs(10.0))
+                                        .line_height(crate::theme::fs(13.0))
                                         .text_color(palette.text_muted)
                                         .child("SQLCipher 信封加密 · 本地离线"),
                                 ),
@@ -911,8 +911,8 @@ fn render_entry_detail_card(
                         )
                         .child(
                             div()
-                                .text_size(px(9.0))
-                                .line_height(px(12.0))
+                                .text_size(crate::theme::fs(9.0))
+                                .line_height(crate::theme::fs(12.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.accent_green)
                                 .child(status_pill_text),
@@ -944,8 +944,8 @@ fn render_entry_detail_card(
                             div()
                                 .w(px(30.0))
                                 .flex_shrink_0()
-                                .text_size(px(10.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.text_muted)
                                 .child("账号"),
@@ -955,8 +955,8 @@ fn render_entry_detail_card(
                                 .flex_1()
                                 .min_w_0()
                                 .font_family(mono_font_family())
-                                .text_size(px(11.0))
-                                .line_height(px(15.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(15.0))
                                 .text_color(palette.text_primary)
                                 .truncate()
                                 .child(entry.username.clone()),
@@ -987,8 +987,8 @@ fn render_entry_detail_card(
                             div()
                                 .w(px(30.0))
                                 .flex_shrink_0()
-                                .text_size(px(10.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.text_muted)
                                 .child("密码"),
@@ -998,8 +998,8 @@ fn render_entry_detail_card(
                                 .flex_1()
                                 .min_w_0()
                                 .font_family(mono_font_family())
-                                .text_size(px(12.0))
-                                .line_height(px(15.0))
+                                .text_size(crate::theme::fs(12.0))
+                                .line_height(crate::theme::fs(15.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(palette.text_primary)
                                 .truncate()
@@ -1051,8 +1051,8 @@ fn render_entry_detail_card(
                         .justify_between()
                         .child(
                             div()
-                                .text_size(px(10.0))
-                                .line_height(px(13.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(13.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.text_secondary)
                                 .child("连填序列预览 · 完成后自动还原剪贴板"),
@@ -1064,8 +1064,8 @@ fn render_entry_detail_card(
                                 .gap(px(6.0))
                                 .child(
                                     div()
-                                        .text_size(px(10.0))
-                                        .line_height(px(13.0))
+                                        .text_size(crate::theme::fs(10.0))
+                                        .line_height(crate::theme::fs(13.0))
                                         .text_color(palette.text_muted)
                                         .child("自动回车"),
                                 )
@@ -1125,8 +1125,8 @@ fn render_entry_detail_card(
                     .child(
                         div()
                             .flex_shrink_0()
-                            .text_size(px(10.0))
-                            .line_height(px(14.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(14.0))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(palette.text_muted)
                             .child("备注"),
@@ -1135,8 +1135,8 @@ fn render_entry_detail_card(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(10.0))
-                            .line_height(px(14.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(14.0))
                             .text_color(palette.text_secondary)
                             .truncate()
                             .child(entry.note.trim().to_owned()),
@@ -1167,8 +1167,8 @@ fn render_entry_detail_card(
                                 .hover(|s| {
                                     s.bg(palette.bg_elevated).text_color(palette.text_primary)
                                 })
-                                .text_size(px(11.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .text_color(palette.text_muted)
                                 .on_click(move |_, window, cx| {
                                     on_edit(entry_edit.clone(), window, cx)
@@ -1185,8 +1185,8 @@ fn render_entry_detail_card(
                                 .hover(|s| {
                                     s.bg(palette.bg_elevated).text_color(palette.text_primary)
                                 })
-                                .text_size(px(11.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .text_color(palette.text_muted)
                                 .on_click(move |_, _, cx| on_lock(cx))
                                 .child(t!("vault.lock_btn").to_string()),
@@ -1204,8 +1204,8 @@ fn render_entry_detail_card(
                                     gpui_kit::transparent_black()
                                 })
                                 .hover(|s| s.bg(palette.bg_elevated).text_color(palette.accent_red))
-                                .text_size(px(11.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .font_weight(if confirm_delete {
                                     FontWeight::MEDIUM
                                 } else {
@@ -1243,8 +1243,8 @@ fn render_entry_detail_card(
                         })
                         .child(
                             div()
-                                .text_size(px(11.0))
-                                .line_height(px(15.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(15.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.accent_on_primary)
                                 .child(t!("footer.autofill").to_string()),
@@ -1256,8 +1256,8 @@ fn render_entry_detail_card(
                                 .rounded(px(4.0))
                                 .bg(gpui_kit::hsla(0.0, 0.0, 1.0, 0.2))
                                 .font_family(mono_font_family())
-                                .text_size(px(9.0))
-                                .line_height(px(12.0))
+                                .text_size(crate::theme::fs(9.0))
+                                .line_height(crate::theme::fs(12.0))
                                 .text_color(palette.accent_on_primary)
                                 .child("Enter"),
                         ),
@@ -1331,8 +1331,8 @@ fn render_editor_card(
                         )
                         .child(
                             div()
-                                .text_size(px(13.0))
-                                .line_height(px(17.0))
+                                .text_size(crate::theme::fs(13.0))
+                                .line_height(crate::theme::fs(17.0))
                                 .font_weight(ui_weight_bold())
                                 .text_color(palette.text_primary)
                                 .child(heading),
@@ -1340,7 +1340,7 @@ fn render_editor_card(
                 )
                 .child(if let Some(err) = &state.editor_error {
                     div()
-                        .text_size(px(10.0))
+                        .text_size(crate::theme::fs(10.0))
                         .text_color(palette.accent_red)
                         .child(err.clone())
                         .into_any_element()
@@ -1348,8 +1348,8 @@ fn render_editor_card(
                     div()
                         .id("vault-editor-esc-top")
                         .cursor_pointer()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .text_color(palette.text_muted)
                         .hover(|s| s.text_color(palette.text_primary))
                         .on_click(move |_, _, cx| on_cancel_top(cx))
@@ -1384,8 +1384,8 @@ fn render_editor_card(
                                     .rounded(px(5.0))
                                     .bg(palette.accent_blue_soft)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(9.0))
-                                    .line_height(px(12.0))
+                                    .text_size(crate::theme::fs(9.0))
+                                    .line_height(crate::theme::fs(12.0))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(palette.accent_blue)
                                     .on_click(move |_, win, cx| on_gen(win, cx))
@@ -1400,8 +1400,8 @@ fn render_editor_card(
                                     .rounded(px(5.0))
                                     .bg(palette.bg_elevated)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(9.0))
-                                    .line_height(px(12.0))
+                                    .text_size(crate::theme::fs(9.0))
+                                    .line_height(crate::theme::fs(12.0))
                                     .text_color(palette.text_muted)
                                     .on_click(move |_, win, cx| on_mask(win, cx))
                                     .child(if state.reveal_editor_password {
@@ -1437,8 +1437,8 @@ fn render_editor_card(
                         .child(
                             div()
                                 .flex_shrink_0()
-                                .text_size(px(9.0))
-                                .line_height(px(12.0))
+                                .text_size(crate::theme::fs(9.0))
+                                .line_height(crate::theme::fs(12.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(strength_color)
                                 .child(strength_text),
@@ -1465,8 +1465,8 @@ fn render_editor_card(
                         .child(mini_toggle(state.editor_auto_submit, palette))
                         .child(
                             div()
-                                .text_size(px(11.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .text_color(palette.text_secondary)
                                 .child("连填后自动回车"),
                         ),
@@ -1485,8 +1485,8 @@ fn render_editor_card(
                                 .rounded(px(7.0))
                                 .bg(palette.bg_elevated)
                                 .hover(|s| s.bg(palette.bg_hover))
-                                .text_size(px(11.0))
-                                .line_height(px(15.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(15.0))
                                 .text_color(palette.text_secondary)
                                 .on_click(move |_, _, cx| on_cancel(cx))
                                 .child(t!("vault.cancel_btn").to_string()),
@@ -1499,8 +1499,8 @@ fn render_editor_card(
                                 .py(px(5.0))
                                 .rounded(px(7.0))
                                 .bg(palette.accent_blue)
-                                .text_size(px(11.0))
-                                .line_height(px(15.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(15.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.accent_on_primary)
                                 .on_click(move |_, window, cx| on_save(window, cx))
@@ -1531,8 +1531,8 @@ fn editor_field_row(
             div()
                 .w(px(36.0))
                 .flex_shrink_0()
-                .text_size(px(10.0))
-                .line_height(px(14.0))
+                .text_size(crate::theme::fs(10.0))
+                .line_height(crate::theme::fs(14.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(palette.text_muted)
                 .child(label.to_owned()),
@@ -1582,8 +1582,8 @@ fn step_chip(label: &'static str, mono: bool, bg: Hsla, fg: Hsla) -> AnyElement 
         .rounded(px(5.0))
         .bg(bg)
         .when(mono, |el| el.font_family(mono_font_family()))
-        .text_size(px(if mono { 9.0 } else { 10.0 }))
-        .line_height(px(13.0))
+        .text_size(crate::theme::fs(if mono { 9.0 } else { 10.0 }))
+        .line_height(crate::theme::fs(13.0))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
         .child(label)
@@ -1593,7 +1593,7 @@ fn step_chip(label: &'static str, mono: bool, bg: Hsla, fg: Hsla) -> AnyElement 
 fn step_arrow(palette: &ThemePalette) -> AnyElement {
     div()
         .font_family(mono_font_family())
-        .text_size(px(10.0))
+        .text_size(crate::theme::fs(10.0))
         .text_color(palette.text_muted)
         .child("→")
         .into_any_element()
@@ -1616,8 +1616,8 @@ fn small_pill(
         .rounded(px(5.0))
         .bg(bg_idle)
         .hover(|s| s.bg(bg_hover))
-        .text_size(px(10.0))
-        .line_height(px(13.0))
+        .text_size(crate::theme::fs(10.0))
+        .line_height(crate::theme::fs(13.0))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
         .on_click(move |_, window, cx| {

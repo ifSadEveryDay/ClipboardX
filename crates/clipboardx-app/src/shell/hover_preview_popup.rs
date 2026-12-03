@@ -337,7 +337,7 @@ impl HoverPreviewPopupView {
                         .items_center()
                         .justify_center()
                         .font_family(mono_font_family())
-                        .text_size(px(11.0))
+                        .text_size(crate::theme::fs(11.0))
                         .text_color(palette.text_muted)
                         .child(format!("PNG {w} × {h}"))
                         .into_any_element();
@@ -463,8 +463,8 @@ impl HoverPreviewPopupView {
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.0))
-                                    .line_height(px(14.0))
+                                    .text_size(crate::theme::fs(11.0))
+                                    .line_height(crate::theme::fs(14.0))
                                     .font_weight(if has_alias {
                                         ui_weight_bold()
                                     } else {
@@ -480,8 +480,8 @@ impl HoverPreviewPopupView {
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.0))
-                                    .line_height(px(13.0))
+                                    .text_size(crate::theme::fs(10.0))
+                                    .line_height(crate::theme::fs(13.0))
                                     .text_color(palette.text_muted)
                                     .truncate()
                                     .child(if metric.is_empty() {
@@ -570,8 +570,8 @@ impl HoverPreviewPopupView {
                                     .rounded(px(5.0))
                                     .bg(palette.accent_blue_soft)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(9.5))
-                                    .line_height(px(12.0))
+                                    .text_size(crate::theme::fs(9.5))
+                                    .line_height(crate::theme::fs(12.0))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(palette.accent_blue)
                                     .on_click(move |_, _, cx| {
@@ -652,8 +652,8 @@ impl HoverPreviewPopupView {
                 palette.bg_elevated
             })
             .hover(|s| if is_copied { s } else { s.bg(palette.bg_hover) })
-            .text_size(px(9.5))
-            .line_height(px(12.0))
+            .text_size(crate::theme::fs(9.5))
+            .line_height(crate::theme::fs(12.0))
             .font_weight(FontWeight::MEDIUM)
             .text_color(if is_copied {
                 palette.accent_green
@@ -714,7 +714,7 @@ impl HoverPreviewPopupView {
                             } else {
                                 div()
                                     .font_family(mono_font_family())
-                                    .text_size(px(10.5))
+                                    .text_size(crate::theme::fs(10.5))
                                     .text_color(palette.text_muted)
                                     .child(format!("PNG {w} × {h}"))
                                     .into_any_element()
@@ -731,8 +731,8 @@ impl HoverPreviewPopupView {
                             .px(px(8.0))
                             .py(px(6.0))
                             .overflow_y_scroll()
-                            .text_size(px(10.5))
-                            .line_height(px(15.0))
+                            .text_size(crate::theme::fs(10.5))
+                            .line_height(crate::theme::fs(15.0))
                             .text_color(palette.text_primary)
                             .child(ocr_text),
                     )
@@ -794,8 +794,8 @@ impl HoverPreviewPopupView {
                                     .flex_1()
                                     .min_w_0()
                                     .font_family(mono_font_family())
-                                    .text_size(px(10.5))
-                                    .line_height(px(14.0))
+                                    .text_size(crate::theme::fs(10.5))
+                                    .line_height(crate::theme::fs(14.0))
                                     .text_color(if exists {
                                         palette.text_primary
                                     } else {
@@ -808,7 +808,7 @@ impl HoverPreviewPopupView {
                                 el.child(
                                     div()
                                         .flex_shrink_0()
-                                        .text_size(px(9.5))
+                                        .text_size(crate::theme::fs(9.5))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(palette.accent_green)
                                         .child("✓"),
@@ -828,8 +828,8 @@ impl HoverPreviewPopupView {
                                             s.bg(palette.accent_blue_soft)
                                                 .text_color(palette.accent_blue)
                                         })
-                                        .text_size(px(9.0))
-                                        .line_height(px(12.0))
+                                        .text_size(crate::theme::fs(9.0))
+                                        .line_height(crate::theme::fs(12.0))
                                         .text_color(palette.text_secondary)
                                         .on_click(move |_, _, cx| {
                                             cx.stop_propagation();
@@ -903,7 +903,7 @@ impl HoverPreviewPopupView {
                                         .w(px(36.0))
                                         .flex_shrink_0()
                                         .font_family(mono_font_family())
-                                        .text_size(px(9.5))
+                                        .text_size(crate::theme::fs(9.5))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(palette.text_muted)
                                         .child(k),
@@ -913,7 +913,7 @@ impl HoverPreviewPopupView {
                                         .flex_1()
                                         .min_w_0()
                                         .font_family(mono_font_family())
-                                        .text_size(px(10.5))
+                                        .text_size(crate::theme::fs(10.5))
                                         .text_color(palette.text_primary)
                                         .truncate()
                                         .child(v),
@@ -921,7 +921,7 @@ impl HoverPreviewPopupView {
                                 .child(
                                     div()
                                         .flex_shrink_0()
-                                        .text_size(px(9.5))
+                                        .text_size(crate::theme::fs(9.5))
                                         .text_color(if is_copied {
                                             palette.accent_green
                                         } else {
@@ -955,7 +955,7 @@ impl HoverPreviewPopupView {
                                 .child(
                                     div()
                                         .font_family(mono_font_family())
-                                        .text_size(px(16.0))
+                                        .text_size(crate::theme::fs(16.0))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(swatch_fg)
                                         .child(info.hex),
@@ -972,7 +972,7 @@ impl HoverPreviewPopupView {
                                             0.2,
                                         ))
                                         .font_family(mono_font_family())
-                                        .text_size(px(9.0))
+                                        .text_size(crate::theme::fs(9.0))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(swatch_fg)
                                         .child(wcag),
@@ -1028,7 +1028,7 @@ impl HoverPreviewPopupView {
                                 .child(
                                     div()
                                         .font_family(mono_font_family())
-                                        .text_size(px(9.5))
+                                        .text_size(crate::theme::fs(9.5))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(if is_tracking {
                                             palette.accent_amber
@@ -1042,7 +1042,7 @@ impl HoverPreviewPopupView {
                                         .flex_1()
                                         .min_w_0()
                                         .font_family(mono_font_family())
-                                        .text_size(px(10.0))
+                                        .text_size(crate::theme::fs(10.0))
                                         .text_color(if is_copied {
                                             palette.accent_green
                                         } else {
@@ -1089,7 +1089,7 @@ impl HoverPreviewPopupView {
                                                 .rounded(px(4.0))
                                                 .bg(palette.accent_blue_soft)
                                                 .font_family(mono_font_family())
-                                                .text_size(px(8.5))
+                                                .text_size(crate::theme::fs(8.5))
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(palette.accent_blue)
                                                 .child(parsed.scheme.to_uppercase()),
@@ -1099,7 +1099,7 @@ impl HoverPreviewPopupView {
                                                 .flex_1()
                                                 .min_w_0()
                                                 .font_family(mono_font_family())
-                                                .text_size(px(11.0))
+                                                .text_size(crate::theme::fs(11.0))
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(palette.text_primary)
                                                 .truncate()
@@ -1109,8 +1109,8 @@ impl HoverPreviewPopupView {
                                 .child(
                                     div()
                                         .font_family(mono_font_family())
-                                        .text_size(px(10.5))
-                                        .line_height(px(15.0))
+                                        .text_size(crate::theme::fs(10.5))
+                                        .line_height(crate::theme::fs(15.0))
                                         .text_color(palette.text_secondary)
                                         .child(prep.url_truncated.clone()),
                                 ),
@@ -1152,7 +1152,7 @@ impl HoverPreviewPopupView {
                                         .flex_1()
                                         .min_w_0()
                                         .font_family(mono_font_family())
-                                        .text_size(px(10.0))
+                                        .text_size(crate::theme::fs(10.0))
                                         .text_color(palette.text_secondary)
                                         .truncate()
                                         .child(format!(
@@ -1163,7 +1163,7 @@ impl HoverPreviewPopupView {
                                 .child(
                                     div()
                                         .flex_shrink_0()
-                                        .text_size(px(9.5))
+                                        .text_size(crate::theme::fs(9.5))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(status_text.1)
                                         .child(status_text.0),
@@ -1181,8 +1181,8 @@ impl HoverPreviewPopupView {
                                 .py(px(7.0))
                                 .overflow_y_scroll()
                                 .font_family(mono_font_family())
-                                .text_size(px(10.5))
-                                .line_height(px(15.0))
+                                .text_size(crate::theme::fs(10.5))
+                                .line_height(crate::theme::fs(15.0))
                                 .text_color(palette.text_primary)
                                 .child(StyledText::new(payload_vis).with_highlights(payload_hl)),
                         )
@@ -1239,7 +1239,7 @@ impl HoverPreviewPopupView {
                                 }))
                                 .child(
                                     div()
-                                        .text_size(px(9.5))
+                                        .text_size(crate::theme::fs(9.5))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(palette.text_muted)
                                         .child(k),
@@ -1247,7 +1247,7 @@ impl HoverPreviewPopupView {
                                 .child(
                                     div()
                                         .font_family(mono_font_family())
-                                        .text_size(px(10.5))
+                                        .text_size(crate::theme::fs(10.5))
                                         .text_color(if is_copied {
                                             palette.accent_green
                                         } else {
@@ -1291,8 +1291,8 @@ impl HoverPreviewPopupView {
                         .py(px(7.0))
                         .overflow_y_scroll()
                         .font_family(mono_font_family())
-                        .text_size(px(10.5))
-                        .line_height(px(15.0))
+                        .text_size(crate::theme::fs(10.5))
+                        .line_height(crate::theme::fs(15.0))
                         .text_color(palette.text_primary)
                         .child(prep.base64_decoded_truncated.clone())
                         .into_any_element()
@@ -1319,8 +1319,8 @@ impl HoverPreviewPopupView {
                                 .w(px(gutter_w))
                                 .flex_shrink_0()
                                 .font_family(mono_font_family())
-                                .text_size(px(9.5))
-                                .line_height(px(15.5))
+                                .text_size(crate::theme::fs(9.5))
+                                .line_height(crate::theme::fs(15.5))
                                 .text_color(palette.text_muted)
                                 .text_right()
                                 .child(line_numbers),
@@ -1330,8 +1330,8 @@ impl HoverPreviewPopupView {
                                 .flex_1()
                                 .min_w_0()
                                 .font_family(mono_font_family())
-                                .text_size(px(10.5))
-                                .line_height(px(15.5))
+                                .text_size(crate::theme::fs(10.5))
+                                .line_height(crate::theme::fs(15.5))
                                 .text_color(palette.text_primary)
                                 .child(StyledText::new(visible).with_highlights(highlights)),
                         )
@@ -1345,8 +1345,8 @@ impl HoverPreviewPopupView {
                     .px(px(10.0))
                     .py(px(8.0))
                     .overflow_y_scroll()
-                    .text_size(px(11.5))
-                    .line_height(px(17.5))
+                    .text_size(crate::theme::fs(11.5))
+                    .line_height(crate::theme::fs(17.5))
                     .text_color(palette.text_primary)
                     .child(prep.plain_truncated.clone())
                     .into_any_element(),
@@ -1411,7 +1411,7 @@ impl HoverPreviewPopupView {
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.0))
+                                    .text_size(crate::theme::fs(12.0))
                                     .font_weight(ui_weight_bold())
                                     .text_color(palette.text_primary)
                                     .truncate()
@@ -1426,7 +1426,7 @@ impl HoverPreviewPopupView {
                             .rounded(px(4.0))
                             .bg(palette.accent_amber_soft)
                             .font_family(mono_font_family())
-                            .text_size(px(9.0))
+                            .text_size(crate::theme::fs(9.0))
                             .font_weight(FontWeight::BOLD)
                             .text_color(palette.accent_amber)
                             .child("VAULT"),
@@ -1448,7 +1448,7 @@ impl HoverPreviewPopupView {
                             .flex_1()
                             .min_w_0()
                             .font_family(mono_font_family())
-                            .text_size(px(11.0))
+                            .text_size(crate::theme::fs(11.0))
                             .text_color(palette.text_primary)
                             .truncate()
                             .child(entry.username.clone()),
@@ -1468,14 +1468,14 @@ impl HoverPreviewPopupView {
                     .child(
                         div()
                             .font_family(mono_font_family())
-                            .text_size(px(11.0))
+                            .text_size(crate::theme::fs(11.0))
                             .text_color(palette.text_muted)
                             .child("••••••••••••"),
                     )
                     .child(
                         div()
                             .font_family(mono_font_family())
-                            .text_size(px(9.5))
+                            .text_size(crate::theme::fs(9.5))
                             .text_color(palette.accent_blue)
                             .child(seq_text),
                     ),
@@ -1485,8 +1485,8 @@ impl HoverPreviewPopupView {
                     div()
                         .w_full()
                         .px(px(2.0))
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .text_color(palette.text_muted)
                         .truncate()
                         .child(note_trimmed.to_owned()),

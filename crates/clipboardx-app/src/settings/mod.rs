@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use clipboardx_model::{
     AppConfig, CapsuleExpandTrigger, HotkeyTriggerMode, LayoutSpec, Locale, PasteActionMode,
-    RgbHex, SettingsTab, ThemeId, ThemeMode, UpdateChannel, VaultUnlockPolicy, WindowBlurBehavior,
+    RgbHex, SettingsTab, ThemeId, ThemeMode, UiFontScale, UpdateChannel, VaultUnlockPolicy,
+    WindowBlurBehavior,
 };
 use clipboardx_ocr::InstalledOcrPlugin;
 use clipboardx_platform::{
@@ -718,8 +719,8 @@ impl Render for SettingsView {
                             .child(brand_app_icon(22.0))
                             .child(
                                 div()
-                                    .text_size(px(13.0))
-                                    .line_height(px(16.0))
+                                    .text_size(crate::theme::fs(13.0))
+                                    .line_height(crate::theme::fs(16.0))
                                     .font_weight(ui_weight_bold())
                                     .text_color(palette.text_primary)
                                     .child("ClipboardX"),
@@ -749,8 +750,8 @@ impl Render for SettingsView {
                             .items_center()
                             .justify_between()
                             .gap(px(6.0))
-                            .text_size(px(12.0))
-                            .line_height(px(16.0))
+                            .text_size(crate::theme::fs(12.0))
+                            .line_height(crate::theme::fs(16.0))
                             .font_weight(if active {
                                 FontWeight::MEDIUM
                             } else {
@@ -776,8 +777,8 @@ impl Render for SettingsView {
                                         .rounded(px(99.0))
                                         .bg(palette.accent_green_soft)
                                         .font_family(mono_font_family())
-                                        .text_size(px(8.0))
-                                        .line_height(px(11.0))
+                                        .text_size(crate::theme::fs(8.0))
+                                        .line_height(crate::theme::fs(11.0))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(palette.accent_green)
                                         .child(t!("settings.about.nav_new_badge").to_string()),
@@ -845,8 +846,8 @@ impl Render for SettingsView {
                                     .id("settings-header-drag-title")
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(15.0))
-                                    .line_height(px(20.0))
+                                    .text_size(crate::theme::fs(15.0))
+                                    .line_height(crate::theme::fs(20.0))
                                     .font_weight(ui_weight_bold())
                                     .text_color(palette.text_primary)
                                     .truncate()
@@ -916,8 +917,8 @@ impl SettingsView {
                     div()
                         .id("settings-reset-hotkeys")
                         .cursor_pointer()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.text_secondary)
                         .hover(|s| s.text_color(palette.accent_blue))
@@ -968,8 +969,8 @@ impl SettingsView {
                     .when_some(self.hotkey_error.clone(), |el, err| {
                         el.child(
                             div()
-                                .text_size(px(10.0))
-                                .line_height(px(13.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(13.0))
                                 .text_color(palette.accent_red)
                                 .child(err),
                         )
@@ -977,8 +978,8 @@ impl SettingsView {
                     .when(self.runtime.is_hotkey_hook_active(), |el| {
                         el.child(
                             div()
-                                .text_size(px(10.0))
-                                .line_height(px(13.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(13.0))
                                 .text_color(palette.text_muted)
                                 .child(
                                     t!("settings.general.hotkey_system_hook_active").to_string(),
@@ -1190,11 +1191,37 @@ impl SettingsView {
         let rt_light_1 = Rc::clone(&self.runtime);
         let rt_light_2 = Rc::clone(&self.runtime);
         let rt_vib = Rc::clone(&self.runtime);
+        let font_scale_items = UiFontScale::ALL
+            .iter()
+            .map(|&scale| {
+                let rt = Rc::clone(&self.runtime);
+                let handler: SegmentClickHandler = Rc::new(cx.listener(move |_, _, _, cx| {
+                    rt.update_config(|c| c.font_scale = scale);
+                    rt.notify_ui(crate::state::UiEvent::HistoryUpdated);
+                    cx.notify();
+                }));
+                (
+                    t!(scale.i18n_key()).to_string(),
+                    cfg.font_scale == scale,
+                    handler,
+                )
+            })
+            .collect();
 
         div()
             .flex()
             .flex_col()
             .gap(px(12.0))
+            .child(section_header(
+                &t!("settings.appearance.font_scale"),
+                None,
+                palette,
+            ))
+            .child(clean_segment_bar(
+                palette.bg_code,
+                font_scale_items,
+                palette,
+            ))
             .child(clean_segment_bar(
                 palette.bg_code,
                 vec![
@@ -1353,8 +1380,8 @@ impl SettingsView {
                             div()
                                 .id("settings-vault-change-pw-toggle")
                                 .cursor_pointer()
-                                .text_size(px(10.0))
-                                .line_height(px(13.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(13.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.accent_blue)
                                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -1378,8 +1405,8 @@ impl SettingsView {
                             div()
                                 .id("settings-vault-lock-now")
                                 .cursor_pointer()
-                                .text_size(px(10.0))
-                                .line_height(px(13.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(13.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.text_secondary)
                                 .hover(|s| s.text_color(palette.text_primary))
@@ -1489,7 +1516,7 @@ impl SettingsView {
                                             .appearance(false)
                                             .bordered(false)
                                             .focus_bordered(false)
-                                            .text_size(px(11.0))
+                                            .text_size(crate::theme::fs(11.0))
                                             .into_any_element(),
                                     )),
                             )
@@ -1516,7 +1543,7 @@ impl SettingsView {
                                                 .appearance(false)
                                                 .bordered(false)
                                                 .focus_bordered(false)
-                                                .text_size(px(11.0))
+                                                .text_size(crate::theme::fs(11.0))
                                                 .into_any_element(),
                                         )),
                                 )
@@ -1531,7 +1558,7 @@ impl SettingsView {
                                         .bg(palette.accent_blue)
                                         .flex()
                                         .items_center()
-                                        .text_size(px(10.5))
+                                        .text_size(crate::theme::fs(10.5))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(palette.accent_on_primary)
                                         .on_click(cx.listener(|this, _, win, cx| {
@@ -1547,8 +1574,8 @@ impl SettingsView {
             .when_some(self.vault_pass_status.clone(), |el, (msg, ok)| {
                 el.child(
                     div()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .text_color(if ok {
                             palette.accent_green
                         } else {
@@ -1593,8 +1620,8 @@ impl SettingsView {
                     div()
                         .id("bl-toggle-add-btn")
                         .cursor_pointer()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.accent_blue)
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -1657,7 +1684,7 @@ impl SettingsView {
                                                         .appearance(false)
                                                         .bordered(false)
                                                         .focus_bordered(false)
-                                                        .text_size(px(10.0))
+                                                        .text_size(crate::theme::fs(10.0))
                                                         .into_any_element(),
                                                 )),
                                         )
@@ -1673,7 +1700,7 @@ impl SettingsView {
                                                 .hover(|s| s.bg(palette.bg_hover))
                                                 .flex()
                                                 .items_center()
-                                                .text_size(px(10.0))
+                                                .text_size(crate::theme::fs(10.0))
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(palette.accent_blue)
                                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1704,7 +1731,7 @@ impl SettingsView {
                                                         .rounded(px(6.0))
                                                         .bg(palette.bg_window)
                                                         .hover(|s| s.bg(palette.bg_selected))
-                                                        .text_size(px(10.0))
+                                                        .text_size(crate::theme::fs(10.0))
                                                         .text_color(palette.text_primary)
                                                         .on_click(cx.listener(
                                                             move |this, _, _, cx| {
@@ -1750,8 +1777,8 @@ impl SettingsView {
                                     .rounded(px(6.0))
                                     .bg(palette.bg_surface)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(10.5))
-                                    .line_height(px(13.0))
+                                    .text_size(crate::theme::fs(10.5))
+                                    .line_height(crate::theme::fs(13.0))
                                     .text_color(palette.text_primary)
                                     .on_click(cx.listener(move |_, _, _, cx| {
                                         if !was_blind_drag_consumed() {
@@ -1806,8 +1833,8 @@ impl SettingsView {
                 &t!("settings.storage.total_usage"),
                 Some(
                     div()
-                        .text_size(px(10.5))
-                        .line_height(px(14.0))
+                        .text_size(crate::theme::fs(10.5))
+                        .line_height(crate::theme::fs(14.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.accent_blue)
                         .child(format!(
@@ -1901,8 +1928,8 @@ impl SettingsView {
                     div()
                         .id("settings-open-data-dir")
                         .cursor_pointer()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.text_secondary)
                         .hover(|s| s.text_color(palette.text_primary))
@@ -1926,8 +1953,8 @@ impl SettingsView {
                     div()
                         .w_full()
                         .min_w_0()
-                        .text_size(px(10.5))
-                        .line_height(px(15.0))
+                        .text_size(crate::theme::fs(10.5))
+                        .line_height(crate::theme::fs(15.0))
                         .font_family(mono_font_family())
                         .text_color(palette.text_primary)
                         .child(data_dir_display),
@@ -1939,8 +1966,8 @@ impl SettingsView {
                     div()
                         .id("settings-prune-now")
                         .cursor_pointer()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.text_secondary)
                         .hover(|s| s.text_color(palette.text_primary))
@@ -2021,8 +2048,8 @@ impl SettingsView {
                     div()
                         .id("cbx-pass-toggle")
                         .cursor_pointer()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(if self.cbx_pass_expanded {
                             palette.accent_blue
@@ -2060,7 +2087,7 @@ impl SettingsView {
                                 .appearance(false)
                                 .bordered(false)
                                 .focus_bordered(false)
-                                .text_size(px(10.5))
+                                .text_size(crate::theme::fs(10.5))
                                 .into_any_element(),
                         )),
                 )
@@ -2082,8 +2109,8 @@ impl SettingsView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(11.0))
-                            .line_height(px(15.0))
+                            .text_size(crate::theme::fs(11.0))
+                            .line_height(crate::theme::fs(15.0))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(palette.accent_on_primary)
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -2105,8 +2132,8 @@ impl SettingsView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(11.0))
-                            .line_height(px(15.0))
+                            .text_size(crate::theme::fs(11.0))
+                            .line_height(crate::theme::fs(15.0))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(palette.text_primary)
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -2120,8 +2147,8 @@ impl SettingsView {
             .when_some(self.storage_status.clone(), |el, msg| {
                 el.child(
                     div()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .text_color(palette.accent_green)
                         .truncate()
                         .child(msg),
@@ -2161,16 +2188,16 @@ impl SettingsView {
                         .gap(px(2.0))
                         .child(
                             div()
-                                .text_size(px(12.0))
-                                .line_height(px(16.0))
+                                .text_size(crate::theme::fs(12.0))
+                                .line_height(crate::theme::fs(16.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.text_primary)
                                 .child(t!("settings.ocr.auto_native").to_string()),
                         )
                         .child(
                             div()
-                                .text_size(px(10.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .text_color(palette.text_muted)
                                 .truncate()
                                 .child(t!("settings.ocr.auto_native_sub").to_string()),
@@ -2184,8 +2211,8 @@ impl SettingsView {
                         .flex_shrink_0()
                         .child(
                             div()
-                                .text_size(px(10.0))
-                                .line_height(px(13.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(13.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.accent_green)
                                 .child(format!("{native_badge_name} · 就绪")),
@@ -2195,7 +2222,7 @@ impl SettingsView {
                                 div()
                                     .id("ocr-use-native-btn")
                                     .cursor_pointer()
-                                    .text_size(px(10.0))
+                                    .text_size(crate::theme::fs(10.0))
                                     .text_color(palette.accent_blue)
                                     .on_click(cx.listener(move |_, _, _, cx| {
                                         if !was_blind_drag_consumed() {
@@ -2270,16 +2297,16 @@ impl SettingsView {
                             .gap(px(2.0))
                             .child(
                                 div()
-                                    .text_size(px(12.0))
-                                    .line_height(px(16.0))
+                                    .text_size(crate::theme::fs(12.0))
+                                    .line_height(crate::theme::fs(16.0))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(palette.text_primary)
                                     .child(t!("settings.ocr.rapid_title").to_string()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.0))
-                                    .line_height(px(14.0))
+                                    .text_size(crate::theme::fs(10.0))
+                                    .line_height(crate::theme::fs(14.0))
                                     .text_color(palette.text_muted)
                                     .truncate()
                                     .child(format!(
@@ -2298,8 +2325,8 @@ impl SettingsView {
                             .py(px(5.0))
                             .rounded(px(7.0))
                             .bg(btn_bg)
-                            .text_size(px(11.0))
-                            .line_height(px(14.0))
+                            .text_size(crate::theme::fs(11.0))
+                            .line_height(crate::theme::fs(14.0))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(btn_fg)
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -2342,8 +2369,8 @@ impl SettingsView {
             } else if let OcrDownloadStatus::Error(err_msg) = &dl_status {
                 engine_group = engine_group.child(
                     div()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .text_color(palette.accent_red)
                         .truncate()
                         .child(err_msg.clone()),
@@ -2351,8 +2378,8 @@ impl SettingsView {
             } else if let Some(msg) = &self.ocr_status {
                 engine_group = engine_group.child(
                     div()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .text_color(palette.text_muted)
                         .truncate()
                         .child(msg.clone()),
@@ -2381,8 +2408,8 @@ impl SettingsView {
                                 .gap(px(2.0))
                                 .child(
                                     div()
-                                        .text_size(px(12.0))
-                                        .line_height(px(16.0))
+                                        .text_size(crate::theme::fs(12.0))
+                                        .line_height(crate::theme::fs(16.0))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(palette.text_primary)
                                         .truncate()
@@ -2393,8 +2420,8 @@ impl SettingsView {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(10.0))
-                                        .line_height(px(13.0))
+                                        .text_size(crate::theme::fs(10.0))
+                                        .line_height(crate::theme::fs(13.0))
                                         .text_color(palette.text_muted)
                                         .truncate()
                                         .child(if p.manifest.description.is_empty() {
@@ -2422,7 +2449,7 @@ impl SettingsView {
                                         } else {
                                             palette.bg_selected
                                         })
-                                        .text_size(px(10.0))
+                                        .text_size(crate::theme::fs(10.0))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(if active {
                                             palette.accent_green
@@ -2447,7 +2474,7 @@ impl SettingsView {
                                     div()
                                         .id(SharedString::from(format!("ocr-del-{idx}")))
                                         .cursor_pointer()
-                                        .text_size(px(10.0))
+                                        .text_size(crate::theme::fs(10.0))
                                         .text_color(palette.accent_red)
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             if !was_blind_drag_consumed() {
@@ -2492,16 +2519,16 @@ impl SettingsView {
                                 .gap(px(2.0))
                                 .child(
                                     div()
-                                        .text_size(px(12.0))
-                                        .line_height(px(16.0))
+                                        .text_size(crate::theme::fs(12.0))
+                                        .line_height(crate::theme::fs(16.0))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(palette.text_primary)
                                         .child(t!("settings.ocr.import_card_title").to_string()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(10.0))
-                                        .line_height(px(14.0))
+                                        .text_size(crate::theme::fs(10.0))
+                                        .line_height(crate::theme::fs(14.0))
                                         .text_color(palette.text_muted)
                                         .truncate()
                                         .child(t!("settings.ocr.import_card_sub").to_string()),
@@ -2517,8 +2544,8 @@ impl SettingsView {
                                 .rounded(px(7.0))
                                 .bg(palette.bg_elevated)
                                 .hover(|s| s.bg(palette.bg_hover))
-                                .text_size(px(11.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.text_primary)
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -2544,8 +2571,8 @@ impl SettingsView {
                     )
                     .child(
                         div()
-                            .text_size(px(10.0))
-                            .line_height(px(14.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(14.0))
                             .text_color(palette.text_muted)
                             .child("全程纯离线本地识别，零云端上传"),
                     ),
@@ -2676,8 +2703,8 @@ impl SettingsView {
                                     div()
                                         .flex_1()
                                         .min_w_0()
-                                        .text_size(px(10.5))
-                                        .line_height(px(14.0))
+                                        .text_size(crate::theme::fs(10.5))
+                                        .line_height(crate::theme::fs(14.0))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(dot_fg)
                                         .child(banner_text),
@@ -2688,8 +2715,8 @@ impl SettingsView {
                                 div()
                                     .flex_shrink_0()
                                     .font_family(mono_font_family())
-                                    .text_size(px(9.5))
-                                    .line_height(px(13.0))
+                                    .text_size(crate::theme::fs(9.5))
+                                    .line_height(crate::theme::fs(13.0))
                                     .text_color(palette.text_muted)
                                     .child(published_date),
                             )
@@ -2711,8 +2738,8 @@ impl SettingsView {
                         .gap(px(6.0))
                         .child(
                             div()
-                                .text_size(px(10.0))
-                                .line_height(px(13.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(13.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(palette.text_secondary)
                                 .child(t!("settings.about.whats_new").to_string()),
@@ -2720,8 +2747,8 @@ impl SettingsView {
                         .children(if note_items.is_empty() {
                             vec![
                                 div()
-                                    .text_size(px(10.0))
-                                    .line_height(px(15.0))
+                                    .text_size(crate::theme::fs(10.0))
+                                    .line_height(crate::theme::fs(15.0))
                                     .text_color(palette.text_secondary)
                                     .child(t!("settings.about.no_notes_fallback").to_string())
                                     .into_any_element(),
@@ -2760,16 +2787,16 @@ impl SettingsView {
                                                 .gap(px(1.0))
                                                 .child(
                                                     div()
-                                                        .text_size(px(10.0))
-                                                        .line_height(px(14.0))
+                                                        .text_size(crate::theme::fs(10.0))
+                                                        .line_height(crate::theme::fs(14.0))
                                                         .font_weight(FontWeight::MEDIUM)
                                                         .text_color(palette.text_primary)
                                                         .child(head),
                                                 )
                                                 .child(
                                                     div()
-                                                        .text_size(px(10.0))
-                                                        .line_height(px(14.5))
+                                                        .text_size(crate::theme::fs(10.0))
+                                                        .line_height(crate::theme::fs(14.5))
                                                         .text_color(palette.text_secondary)
                                                         .child(body),
                                                 )
@@ -2777,8 +2804,8 @@ impl SettingsView {
                                             _ => div()
                                                 .flex_1()
                                                 .min_w_0()
-                                                .text_size(px(10.0))
-                                                .line_height(px(15.0))
+                                                .text_size(crate::theme::fs(10.0))
+                                                .line_height(crate::theme::fs(15.0))
                                                 .text_color(palette.text_secondary)
                                                 .child(line)
                                                 .into_any_element(),
@@ -2804,8 +2831,8 @@ impl SettingsView {
                                 .flex()
                                 .items_center()
                                 .gap(px(4.0))
-                                .text_size(px(10.0))
-                                .line_height(px(14.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(14.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(palette.text_muted)
                                 .hover(|s| s.text_color(palette.text_primary))
@@ -2833,8 +2860,8 @@ impl SettingsView {
                                             .rounded(px(6.0))
                                             .bg(palette.bg_elevated)
                                             .hover(|s| s.bg(palette.bg_hover))
-                                            .text_size(px(10.5))
-                                            .line_height(px(14.0))
+                                            .text_size(crate::theme::fs(10.5))
+                                            .line_height(crate::theme::fs(14.0))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(palette.text_secondary)
                                             .on_click(cx.listener(move |_, _, win, cx| {
@@ -2869,8 +2896,8 @@ impl SettingsView {
                                         } else {
                                             palette.accent_green
                                         })
-                                        .text_size(px(10.5))
-                                        .line_height(px(14.0))
+                                        .text_size(crate::theme::fs(10.5))
+                                        .line_height(crate::theme::fs(14.0))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(if is_downloading {
                                             palette.accent_blue
@@ -2930,8 +2957,8 @@ impl SettingsView {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .text_size(px(11.0))
-                                .line_height(px(15.0))
+                                .text_size(crate::theme::fs(11.0))
+                                .line_height(crate::theme::fs(15.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(dot_fg)
                                 .child(banner_text),
@@ -2977,8 +3004,8 @@ impl SettingsView {
                                             .gap(px(6.0))
                                             .child(
                                                 div()
-                                                    .text_size(px(14.0))
-                                                    .line_height(px(18.0))
+                                                    .text_size(crate::theme::fs(14.0))
+                                                    .line_height(crate::theme::fs(18.0))
                                                     .font_weight(ui_weight_bold())
                                                     .text_color(palette.text_primary)
                                                     .child("ClipboardX"),
@@ -2986,8 +3013,8 @@ impl SettingsView {
                                             .child(
                                                 div()
                                                     .font_family(mono_font_family())
-                                                    .text_size(px(10.5))
-                                                    .line_height(px(14.0))
+                                                    .text_size(crate::theme::fs(10.5))
+                                                    .line_height(crate::theme::fs(14.0))
                                                     .font_weight(FontWeight::MEDIUM)
                                                     .text_color(if has_actionable_update {
                                                         palette.text_muted
@@ -3004,8 +3031,8 @@ impl SettingsView {
                                                 |row, info| {
                                                     row.child(
                                                         div()
-                                                            .text_size(px(10.0))
-                                                            .line_height(px(14.0))
+                                                            .text_size(crate::theme::fs(10.0))
+                                                            .line_height(crate::theme::fs(14.0))
                                                             .font_weight(FontWeight::BOLD)
                                                             .text_color(palette.accent_green)
                                                             .child("→"),
@@ -3017,8 +3044,8 @@ impl SettingsView {
                                                             .rounded(px(5.0))
                                                             .bg(palette.accent_green_soft)
                                                             .font_family(mono_font_family())
-                                                            .text_size(px(10.0))
-                                                            .line_height(px(13.0))
+                                                            .text_size(crate::theme::fs(10.0))
+                                                            .line_height(crate::theme::fs(13.0))
                                                             .font_weight(FontWeight::BOLD)
                                                             .text_color(palette.accent_green)
                                                             .child(format!("v{}", info.version)),
@@ -3028,8 +3055,8 @@ impl SettingsView {
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(10.5))
-                                            .line_height(px(14.0))
+                                            .text_size(crate::theme::fs(10.5))
+                                            .line_height(crate::theme::fs(14.0))
                                             .text_color(palette.text_muted)
                                             .truncate()
                                             .child(t!("settings.about.tagline").to_string()),
@@ -3058,8 +3085,8 @@ impl SettingsView {
                                     s
                                 }
                             })
-                            .text_size(px(11.0))
-                            .line_height(px(14.0))
+                            .text_size(crate::theme::fs(11.0))
+                            .line_height(crate::theme::fs(14.0))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(if is_checking {
                                 palette.accent_blue
@@ -3104,16 +3131,16 @@ impl SettingsView {
                                     .gap(px(2.0))
                                     .child(
                                         div()
-                                            .text_size(px(12.0))
-                                            .line_height(px(16.0))
+                                            .text_size(crate::theme::fs(12.0))
+                                            .line_height(crate::theme::fs(16.0))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(palette.text_primary)
                                             .child(t!("settings.about.channel").to_string()),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(10.0))
-                                            .line_height(px(14.0))
+                                            .text_size(crate::theme::fs(10.0))
+                                            .line_height(crate::theme::fs(14.0))
                                             .text_color(palette.text_muted)
                                             .truncate()
                                             .child(t!("settings.about.channel_sub").to_string()),
@@ -3182,7 +3209,7 @@ impl SettingsView {
                 Some(
                     div()
                         .font_family(mono_font_family())
-                        .text_size(px(10.0))
+                        .text_size(crate::theme::fs(10.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.accent_purple)
                         .child("MIT / Apache-2.0")
@@ -3227,8 +3254,8 @@ fn section_header(label: &str, right: Option<AnyElement>, palette: &ThemePalette
         .gap(px(8.0))
         .child(
             div()
-                .text_size(px(10.0))
-                .line_height(px(13.0))
+                .text_size(crate::theme::fs(10.0))
+                .line_height(crate::theme::fs(13.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(palette.text_muted)
                 .child(label.to_owned()),
@@ -3270,8 +3297,8 @@ fn lang_pill(
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(10.5))
-        .line_height(px(14.0))
+        .text_size(crate::theme::fs(10.5))
+        .line_height(crate::theme::fs(14.0))
         .font_weight(if active {
             FontWeight::MEDIUM
         } else {
@@ -3319,8 +3346,8 @@ fn interactive_hotkey_row(
         })
         .child(
             div()
-                .text_size(px(12.0))
-                .line_height(px(16.0))
+                .text_size(crate::theme::fs(12.0))
+                .line_height(crate::theme::fs(16.0))
                 .text_color(palette.text_primary)
                 .child(label.to_owned()),
         )
@@ -3336,8 +3363,8 @@ fn interactive_hotkey_row(
                 })
                 .hover(|s| if recording { s } else { s.bg(palette.bg_hover) })
                 .font_family(mono_font_family())
-                .text_size(px(10.0))
-                .line_height(px(13.0))
+                .text_size(crate::theme::fs(10.0))
+                .line_height(crate::theme::fs(13.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(if recording {
                     palette.accent_blue
@@ -3383,8 +3410,8 @@ fn clean_segment_bar(
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(11.0))
-                        .line_height(px(14.0))
+                        .text_size(crate::theme::fs(11.0))
+                        .line_height(crate::theme::fs(14.0))
                         .font_weight(if active {
                             FontWeight::MEDIUM
                         } else {
@@ -3429,8 +3456,8 @@ fn channel_pill(
         .items_center()
         .justify_center()
         .font_family(mono_font_family())
-        .text_size(px(10.0))
-        .line_height(px(13.0))
+        .text_size(crate::theme::fs(10.0))
+        .line_height(crate::theme::fs(13.0))
         .font_weight(if active {
             FontWeight::MEDIUM
         } else {
@@ -3517,8 +3544,8 @@ fn clean_toggle_row(
                 .gap(px(2.0))
                 .child(
                     div()
-                        .text_size(px(12.0))
-                        .line_height(px(16.0))
+                        .text_size(crate::theme::fs(12.0))
+                        .line_height(crate::theme::fs(16.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette.text_primary)
                         .truncate()
@@ -3526,8 +3553,8 @@ fn clean_toggle_row(
                 )
                 .child(
                     div()
-                        .text_size(px(10.0))
-                        .line_height(px(14.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(14.0))
                         .text_color(palette.text_muted)
                         .truncate()
                         .child(sublabel.to_owned()),
@@ -3644,8 +3671,8 @@ fn theme_preview_card(
                 .gap(px(6.0))
                 .child(
                     div()
-                        .text_size(px(11.0))
-                        .line_height(px(15.0))
+                        .text_size(crate::theme::fs(11.0))
+                        .line_height(crate::theme::fs(15.0))
                         .font_weight(if active {
                             ui_weight_bold()
                         } else {
@@ -3660,8 +3687,8 @@ fn theme_preview_card(
                 )
                 .child(
                     div()
-                        .text_size(px(10.0))
-                        .line_height(px(13.0))
+                        .text_size(crate::theme::fs(10.0))
+                        .line_height(crate::theme::fs(13.0))
                         .text_color(if active {
                             palette.accent_blue
                         } else {
@@ -3704,8 +3731,8 @@ fn policy_option_card(
         .gap(px(2.0))
         .child(
             div()
-                .text_size(px(11.0))
-                .line_height(px(14.0))
+                .text_size(crate::theme::fs(11.0))
+                .line_height(crate::theme::fs(14.0))
                 .font_weight(if active {
                     ui_weight_bold()
                 } else {
@@ -3721,8 +3748,8 @@ fn policy_option_card(
         )
         .child(
             div()
-                .text_size(px(9.5))
-                .line_height(px(13.0))
+                .text_size(crate::theme::fs(9.5))
+                .line_height(crate::theme::fs(13.0))
                 .text_color(palette.text_muted)
                 .truncate()
                 .child(subtitle.to_owned()),
@@ -3738,8 +3765,8 @@ fn storage_legend_dot(color: gpui_kit::Hsla, label: &str, palette: &ThemePalette
         .child(div().size(px(6.0)).rounded(px(999.0)).bg(color))
         .child(
             div()
-                .text_size(px(10.0))
-                .line_height(px(13.0))
+                .text_size(crate::theme::fs(10.0))
+                .line_height(crate::theme::fs(13.0))
                 .text_color(palette.text_muted)
                 .child(label.to_owned()),
         )
@@ -3772,15 +3799,15 @@ fn retention_selector_cell(
         .gap(px(3.0))
         .child(
             div()
-                .text_size(px(10.0))
-                .line_height(px(13.0))
+                .text_size(crate::theme::fs(10.0))
+                .line_height(crate::theme::fs(13.0))
                 .text_color(palette.text_muted)
                 .child(label.to_owned()),
         )
         .child(
             div()
-                .text_size(px(13.0))
-                .line_height(px(17.0))
+                .text_size(crate::theme::fs(13.0))
+                .line_height(crate::theme::fs(17.0))
                 .font_weight(ui_weight_bold())
                 .text_color(palette.text_primary)
                 .child(value.to_owned()),
@@ -3809,8 +3836,8 @@ fn external_link_btn(
         .items_center()
         .justify_center()
         .gap(px(5.0))
-        .text_size(px(10.5))
-        .line_height(px(14.0))
+        .text_size(crate::theme::fs(10.5))
+        .line_height(crate::theme::fs(14.0))
         .font_weight(FontWeight::MEDIUM)
         .text_color(palette.text_secondary)
         .on_click(move |_, _, _| {

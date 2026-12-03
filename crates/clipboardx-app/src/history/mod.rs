@@ -1605,8 +1605,8 @@ impl Render for HistoryPanel {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(11.5))
-                                    .line_height(px(15.0))
+                                    .text_size(crate::theme::fs(11.5))
+                                    .line_height(crate::theme::fs(15.0))
                                     .child(input_shield(
                                         "history-search-shield",
                                         Input::new(&self.search_input)
@@ -1614,7 +1614,7 @@ impl Render for HistoryPanel {
                                             .bordered(false)
                                             .focus_bordered(false)
                                             .cleanable(true)
-                                            .text_size(px(11.5))
+                                            .text_size(crate::theme::fs(11.5))
                                             .into_any_element(),
                                     )),
                             ),
@@ -1739,8 +1739,8 @@ impl Render for HistoryPanel {
                                     .hover(|s| if active { s } else { s.bg(palette.bg_hover) })
                                     .flex()
                                     .items_center()
-                                    .text_size(px(11.0))
-                                    .line_height(px(14.0))
+                                    .text_size(crate::theme::fs(11.0))
+                                    .line_height(crate::theme::fs(14.0))
                                     .font_weight(if active {
                                         FontWeight::MEDIUM
                                     } else {
@@ -1832,8 +1832,8 @@ impl Render for HistoryPanel {
                                                     s.bg(palette.bg_hover)
                                                 }
                                             })
-                                            .text_size(px(10.0))
-                                            .line_height(px(13.0))
+                                            .text_size(crate::theme::fs(10.0))
+                                            .line_height(crate::theme::fs(13.0))
                                             .font_weight(if group_active {
                                                 FontWeight::MEDIUM
                                             } else {
@@ -1861,8 +1861,8 @@ impl Render for HistoryPanel {
                                 .child(
                                     div()
                                         .id("filter-count-drag")
-                                        .text_size(px(10.0))
-                                        .line_height(px(13.0))
+                                        .text_size(crate::theme::fs(10.0))
+                                        .line_height(crate::theme::fs(13.0))
                                         .text_color(palette.text_muted)
                                         .child(count_text),
                                 ),
@@ -1941,8 +1941,8 @@ impl Render for HistoryPanel {
                                         .child(
                                             div()
                                                 .flex_shrink_0()
-                                                .text_size(px(10.5))
-                                                .line_height(px(14.0))
+                                                .text_size(crate::theme::fs(10.5))
+                                                .line_height(crate::theme::fs(14.0))
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(accent_fg)
                                                 .child(title_str),
@@ -1951,8 +1951,8 @@ impl Render for HistoryPanel {
                                             row.child(
                                                 div()
                                                     .flex_shrink_0()
-                                                    .text_size(px(10.5))
-                                                    .line_height(px(14.0))
+                                                    .text_size(crate::theme::fs(10.5))
+                                                    .line_height(crate::theme::fs(14.0))
                                                     .text_color(palette.text_muted)
                                                     .child("·"),
                                             )
@@ -1961,8 +1961,8 @@ impl Render for HistoryPanel {
                                                     .flex_1()
                                                     .min_w_0()
                                                     .truncate()
-                                                    .text_size(px(10.5))
-                                                    .line_height(px(14.0))
+                                                    .text_size(crate::theme::fs(10.5))
+                                                    .line_height(crate::theme::fs(14.0))
                                                     .text_color(palette.text_secondary)
                                                     .child(summary),
                                             )
@@ -1982,8 +1982,8 @@ impl Render for HistoryPanel {
                                                 .py(px(2.0))
                                                 .rounded(px(5.0))
                                                 .bg(accent_fg)
-                                                .text_size(px(9.5))
-                                                .line_height(px(13.0))
+                                                .text_size(crate::theme::fs(9.5))
+                                                .line_height(crate::theme::fs(13.0))
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(palette.accent_on_primary)
                                                 .on_mouse_down(MouseButton::Left, |_, _, cx| {
@@ -2240,8 +2240,8 @@ impl Render for HistoryPanel {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(10.0))
-                            .line_height(px(13.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(13.0))
                             .text_color(palette.text_muted)
                             .truncate()
                             .child(footer_hint),
@@ -2263,8 +2263,8 @@ impl Render for HistoryPanel {
                             .child(div().size(px(6.0)).rounded(px(999.0)).bg(status_dot_color))
                             .child(
                                 div()
-                                    .text_size(px(10.0))
-                                    .line_height(px(13.0))
+                                    .text_size(crate::theme::fs(10.0))
+                                    .line_height(crate::theme::fs(13.0))
                                     .text_color(palette.text_muted)
                                     .child(status_label),
                             ),
@@ -2334,8 +2334,8 @@ impl HistoryPanel {
                     }))
                     .child(
                         div()
-                            .text_size(px(11.0))
-                            .line_height(px(14.0))
+                            .text_size(crate::theme::fs(11.0))
+                            .line_height(crate::theme::fs(14.0))
                             .font_weight(if active {
                                 FontWeight::MEDIUM
                             } else {
@@ -2390,8 +2390,8 @@ impl HistoryPanel {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(11.0))
-                            .line_height(px(14.0))
+                            .text_size(crate::theme::fs(11.0))
+                            .line_height(crate::theme::fs(14.0))
                             .font_weight(if active {
                                 FontWeight::MEDIUM
                             } else {
@@ -2413,7 +2413,7 @@ impl HistoryPanel {
                 div()
                     .px(px(8.0))
                     .py(px(4.0))
-                    .text_size(px(10.0))
+                    .text_size(crate::theme::fs(10.0))
                     .text_color(palette.text_muted)
                     .child(t!("groups.empty").to_string()),
             );
@@ -2435,8 +2435,8 @@ impl HistoryPanel {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(10.0))
-                .line_height(px(14.0))
+                .text_size(crate::theme::fs(10.0))
+                .line_height(crate::theme::fs(14.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(palette.accent_blue)
                 .on_click(cx.listener(|this, _, window, cx| {
@@ -3227,8 +3227,8 @@ impl HistoryPanel {
                     palette.bg_elevated
                 })
                 .hover(|s| if active { s } else { s.bg(palette.bg_hover) })
-                .text_size(px(11.0))
-                .line_height(px(14.0))
+                .text_size(crate::theme::fs(11.0))
+                .line_height(crate::theme::fs(14.0))
                 .font_weight(if active {
                     FontWeight::MEDIUM
                 } else {
@@ -3266,8 +3266,8 @@ impl HistoryPanel {
                     .flex()
                     .items_center()
                     .gap(px(5.0))
-                    .text_size(px(11.0))
-                    .line_height(px(14.0))
+                    .text_size(crate::theme::fs(11.0))
+                    .line_height(crate::theme::fs(14.0))
                     .font_weight(if active {
                         FontWeight::MEDIUM
                     } else {
@@ -3332,8 +3332,8 @@ impl HistoryPanel {
                             )
                             .child(
                                 div()
-                                    .text_size(px(13.0))
-                                    .line_height(px(17.0))
+                                    .text_size(crate::theme::fs(13.0))
+                                    .line_height(crate::theme::fs(17.0))
                                     .font_weight(ui_weight_bold())
                                     .text_color(palette.text_primary)
                                     .child("备注与分组"),
@@ -3343,8 +3343,8 @@ impl HistoryPanel {
                         div()
                             .id("note-group-esc-btn")
                             .cursor_pointer()
-                            .text_size(px(10.0))
-                            .line_height(px(13.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(13.0))
                             .text_color(palette.text_muted)
                             .hover(|s| s.text_color(palette.text_primary))
                             .on_click(cx.listener(|this, _, win, cx| {
@@ -3374,8 +3374,8 @@ impl HistoryPanel {
                             .rounded(px(4.0))
                             .bg(ctx_bg)
                             .font_family(crate::theme::mono_font_family())
-                            .text_size(px(9.0))
-                            .line_height(px(12.0))
+                            .text_size(crate::theme::fs(9.0))
+                            .line_height(crate::theme::fs(12.0))
                             .font_weight(FontWeight::BOLD)
                             .text_color(ctx_fg)
                             .child(ctx_tag),
@@ -3384,8 +3384,8 @@ impl HistoryPanel {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(10.0))
-                            .line_height(px(14.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(14.0))
                             .text_color(palette.text_secondary)
                             .truncate()
                             .child(ctx_preview),
@@ -3406,8 +3406,8 @@ impl HistoryPanel {
                             .justify_between()
                             .child(
                                 div()
-                                    .text_size(px(10.0))
-                                    .line_height(px(13.0))
+                                    .text_size(crate::theme::fs(10.0))
+                                    .line_height(crate::theme::fs(13.0))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(palette.text_secondary)
                                     .child("自定义备注 / 别名（优先显示于列表首行）"),
@@ -3416,8 +3416,8 @@ impl HistoryPanel {
                                 div()
                                     .id("alias-clear-btn")
                                     .cursor_pointer()
-                                    .text_size(px(10.0))
-                                    .line_height(px(13.0))
+                                    .text_size(crate::theme::fs(10.0))
+                                    .line_height(crate::theme::fs(13.0))
                                     .text_color(palette.text_muted)
                                     .hover(|s| s.text_color(palette.text_primary))
                                     .on_click(cx.listener(|this, _, win, cx| {
@@ -3452,7 +3452,7 @@ impl HistoryPanel {
                                 div()
                                     .flex_shrink_0()
                                     .font_family(crate::theme::mono_font_family())
-                                    .text_size(px(9.0))
+                                    .text_size(crate::theme::fs(9.0))
                                     .text_color(palette.text_muted)
                                     .child(format!("{alias_len}/40")),
                             ),
@@ -3476,16 +3476,16 @@ impl HistoryPanel {
                             .justify_between()
                             .child(
                                 div()
-                                    .text_size(px(10.0))
-                                    .line_height(px(13.0))
+                                    .text_size(crate::theme::fs(10.0))
+                                    .line_height(crate::theme::fs(13.0))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(palette.text_secondary)
                                     .child("所属分组（单击切换，右键删除）"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.0))
-                                    .line_height(px(13.0))
+                                    .text_size(crate::theme::fs(10.0))
+                                    .line_height(crate::theme::fs(13.0))
                                     .text_color(palette.text_muted)
                                     .child(format!("{group_count} 个分组")),
                             ),
@@ -3529,8 +3529,8 @@ impl HistoryPanel {
                                     .rounded(px(5.0))
                                     .bg(palette.bg_elevated)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(10.0))
-                                    .line_height(px(13.0))
+                                    .text_size(crate::theme::fs(10.0))
+                                    .line_height(crate::theme::fs(13.0))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(palette.text_secondary)
                                     .on_click(cx.listener(|this, _, win, cx| {
@@ -3551,8 +3551,8 @@ impl HistoryPanel {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(10.0))
-                            .line_height(px(13.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(13.0))
                             .text_color(palette.text_muted)
                             .child("右键分组标签可删除分组"),
                     )
@@ -3570,8 +3570,8 @@ impl HistoryPanel {
                                     .rounded(px(7.0))
                                     .bg(palette.bg_elevated)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(11.0))
-                                    .line_height(px(15.0))
+                                    .text_size(crate::theme::fs(11.0))
+                                    .line_height(crate::theme::fs(15.0))
                                     .text_color(palette.text_secondary)
                                     .on_click(cx.listener(|this, _, win, cx| {
                                         if !was_blind_drag_consumed() {
@@ -3588,8 +3588,8 @@ impl HistoryPanel {
                                     .py(px(5.0))
                                     .rounded(px(7.0))
                                     .bg(palette.accent_blue)
-                                    .text_size(px(11.0))
-                                    .line_height(px(15.0))
+                                    .text_size(crate::theme::fs(11.0))
+                                    .line_height(crate::theme::fs(15.0))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(gpui_kit::rgb(0xFFFFFF))
                                     .on_click(cx.listener(|this, _, win, cx| {
@@ -3655,8 +3655,8 @@ impl HistoryPanel {
                             )
                             .child(
                                 div()
-                                    .text_size(px(13.0))
-                                    .line_height(px(17.0))
+                                    .text_size(crate::theme::fs(13.0))
+                                    .line_height(crate::theme::fs(17.0))
                                     .font_weight(ui_weight_bold())
                                     .text_color(palette.text_primary)
                                     .child("编辑内容"),
@@ -3668,8 +3668,8 @@ impl HistoryPanel {
                                     .rounded(px(4.0))
                                     .bg(badge_bg)
                                     .font_family(crate::theme::mono_font_family())
-                                    .text_size(px(9.0))
-                                    .line_height(px(12.0))
+                                    .text_size(crate::theme::fs(9.0))
+                                    .line_height(crate::theme::fs(12.0))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(badge_fg)
                                     .child(kind_badge),
@@ -3689,8 +3689,8 @@ impl HistoryPanel {
                                     .rounded(px(5.0))
                                     .bg(palette.bg_elevated)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(9.0))
-                                    .line_height(px(12.0))
+                                    .text_size(crate::theme::fs(9.0))
+                                    .line_height(crate::theme::fs(12.0))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(palette.text_secondary)
                                     .on_click(cx.listener(|this, _, win, cx| {
@@ -3709,8 +3709,8 @@ impl HistoryPanel {
                                     .rounded(px(5.0))
                                     .bg(palette.bg_elevated)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(9.0))
-                                    .line_height(px(12.0))
+                                    .text_size(crate::theme::fs(9.0))
+                                    .line_height(crate::theme::fs(12.0))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(palette.text_secondary)
                                     .on_click(cx.listener(|this, _, win, cx| {
@@ -3742,7 +3742,7 @@ impl HistoryPanel {
                             .px(px(10.0))
                             .py(px(8.0))
                             .font_family(crate::theme::mono_font_family())
-                            .text_size(px(11.0))
+                            .text_size(crate::theme::fs(11.0))
                             .child(input_shield(
                                 "content-editor-shield",
                                 Textarea::new(&self.content_input)
@@ -3762,15 +3762,15 @@ impl HistoryPanel {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(10.0))
-                            .line_height(px(13.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(13.0))
                             .text_color(palette.accent_blue)
                             .child(format!("编辑中 · {line_count} 行 · {char_count} 字符")),
                     )
                     .child(
                         div()
-                            .text_size(px(10.0))
-                            .line_height(px(13.0))
+                            .text_size(crate::theme::fs(10.0))
+                            .line_height(crate::theme::fs(13.0))
                             .text_color(palette.text_muted)
                             .child("Esc 放弃 · Ctrl+Enter 保存"),
                     ),
@@ -3795,8 +3795,8 @@ impl HistoryPanel {
                                     .rounded(px(7.0))
                                     .bg(palette.bg_elevated)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(11.0))
-                                    .line_height(px(15.0))
+                                    .text_size(crate::theme::fs(11.0))
+                                    .line_height(crate::theme::fs(15.0))
                                     .text_color(palette.text_secondary)
                                     .on_click(cx.listener(|this, _, win, cx| {
                                         if !was_blind_drag_consumed() {
@@ -3814,8 +3814,8 @@ impl HistoryPanel {
                                     .rounded(px(7.0))
                                     .bg(palette.bg_elevated)
                                     .hover(|s| s.bg(palette.bg_hover))
-                                    .text_size(px(11.0))
-                                    .line_height(px(15.0))
+                                    .text_size(crate::theme::fs(11.0))
+                                    .line_height(crate::theme::fs(15.0))
                                     .text_color(palette.text_secondary)
                                     .on_click(cx.listener(|this, _, win, cx| {
                                         if !was_blind_drag_consumed() {
@@ -3833,8 +3833,8 @@ impl HistoryPanel {
                             .py(px(5.0))
                             .rounded(px(7.0))
                             .bg(palette.accent_blue)
-                            .text_size(px(11.0))
-                            .line_height(px(15.0))
+                            .text_size(crate::theme::fs(11.0))
+                            .line_height(crate::theme::fs(15.0))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(palette.accent_on_primary)
                             .on_click(cx.listener(|this, _, win, cx| {
@@ -4000,8 +4000,8 @@ fn render_clip_row(
         .when(is_mono_title, |el| {
             el.font_family(crate::theme::mono_font_family())
         })
-        .text_size(px(12.0))
-        .line_height(px(15.0))
+        .text_size(crate::theme::fs(12.0))
+        .line_height(crate::theme::fs(15.0))
         .font_weight(if is_active {
             FontWeight::MEDIUM
         } else {
@@ -4018,8 +4018,8 @@ fn render_clip_row(
         });
 
     let subtitle_div = div()
-        .text_size(px(10.0))
-        .line_height(px(13.0))
+        .text_size(crate::theme::fs(10.0))
+        .line_height(crate::theme::fs(13.0))
         .text_color(palette.text_muted)
         .truncate()
         .child(if subtitle_highlights.is_empty() {
@@ -4033,7 +4033,7 @@ fn render_clip_row(
     div()
         .id(SharedString::from(format!("clip-row-{}", id.0)))
         .w_full()
-        .h(px(44.0))
+        .h(crate::theme::fs(44.0))
         .pb(px(2.0))
         .on_hover(move |hovered, _, cx| {
             if !is_blind_dragging() {
@@ -4097,8 +4097,8 @@ fn render_clip_row(
                         .gap(px(5.0))
                         .child(
                             div()
-                                .text_size(px(10.0))
-                                .line_height(px(13.0))
+                                .text_size(crate::theme::fs(10.0))
+                                .line_height(crate::theme::fs(13.0))
                                 .font_weight(if show_paste_action {
                                     FontWeight::MEDIUM
                                 } else {
@@ -4119,8 +4119,8 @@ fn render_clip_row(
                                     .rounded(px(4.0))
                                     .bg(palette.bg_elevated)
                                     .font_family(mono_font_family())
-                                    .text_size(px(8.5))
-                                    .line_height(px(11.0))
+                                    .text_size(crate::theme::fs(8.5))
+                                    .line_height(crate::theme::fs(11.0))
                                     .text_color(palette.text_muted)
                                     .child(format!("^{}", ix + 1)),
                             )
@@ -4268,8 +4268,8 @@ fn ctx_menu_item(
         .flex()
         .items_center()
         .gap(px(7.0))
-        .text_size(px(11.0))
-        .line_height(px(14.0))
+        .text_size(crate::theme::fs(11.0))
+        .line_height(crate::theme::fs(14.0))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
         .on_click(on_click)
@@ -4316,22 +4316,22 @@ fn render_slim_empty_state(is_accounts: bool, palette: &ThemePalette) -> AnyElem
                 .items_center()
                 .justify_center()
                 .font_family(mono_font_family())
-                .text_size(px(11.0))
+                .text_size(crate::theme::fs(11.0))
                 .font_weight(FontWeight::BOLD)
                 .text_color(badge_fg)
                 .child(badge),
         )
         .child(
             div()
-                .text_size(px(12.5))
+                .text_size(crate::theme::fs(12.5))
                 .font_weight(ui_weight_bold())
                 .text_color(palette.text_primary)
                 .child(title),
         )
         .child(
             div()
-                .text_size(px(10.5))
-                .line_height(px(15.0))
+                .text_size(crate::theme::fs(10.5))
+                .line_height(crate::theme::fs(15.0))
                 .text_color(palette.text_muted)
                 .text_center()
                 .child(hint),

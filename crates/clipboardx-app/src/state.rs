@@ -180,6 +180,7 @@ impl AppRuntime {
         let config_store = ConfigStore::new(paths.config_path.clone());
         let config = config_store.load_or_default()?;
         rust_i18n::set_locale(config.locale.code());
+        crate::theme::set_font_scale(config.font_scale.factor());
 
         let secret_store = Arc::new(OsSecretStore::new());
         let master_key = secret_store.get_or_create_master_key()?;
@@ -513,6 +514,7 @@ impl AppRuntime {
         if snapshot.locale != prev_locale {
             rust_i18n::set_locale(snapshot.locale.code());
         }
+        crate::theme::set_font_scale(snapshot.font_scale.factor());
         self.capture_gate.update_from_config(&snapshot);
         self.notify_ui(UiEvent::ConfigUpdated);
 

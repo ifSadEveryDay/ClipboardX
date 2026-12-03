@@ -121,6 +121,40 @@ impl SettingsTab {
     }
 }
 
+/// Global UI text scale applied to every font size and line height.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum UiFontScale {
+    #[default]
+    Standard,
+    Large,
+    ExtraLarge,
+    Huge,
+}
+
+impl UiFontScale {
+    pub const ALL: &'static [Self] = &[Self::Standard, Self::Large, Self::ExtraLarge, Self::Huge];
+
+    /// Multiplier applied to the base pixel sizes defined in the UI code.
+    pub const fn factor(self) -> f32 {
+        match self {
+            Self::Standard => 1.0,
+            Self::Large => 1.15,
+            Self::ExtraLarge => 1.3,
+            Self::Huge => 1.45,
+        }
+    }
+
+    pub const fn i18n_key(self) -> &'static str {
+        match self {
+            Self::Standard => "settings.appearance.font_scale_standard",
+            Self::Large => "settings.appearance.font_scale_large",
+            Self::ExtraLarge => "settings.appearance.font_scale_extra_large",
+            Self::Huge => "settings.appearance.font_scale_huge",
+        }
+    }
+}
+
 /// Retention and size bounds for clipboard history pruning.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -169,6 +203,8 @@ pub struct AppConfig {
     pub dark_theme: ThemeId,
     pub light_theme: ThemeId,
     pub window_vibrancy: bool,
+    #[serde(default)]
+    pub font_scale: UiFontScale,
     pub vault_unlock_policy: VaultUnlockPolicy,
     pub vault_timeout_minutes: u32,
     pub ignore_confidential_clipboard: bool,
@@ -210,6 +246,7 @@ impl Default for AppConfig {
             dark_theme: ThemeId::ZedOneDark,
             light_theme: ThemeId::MinimalLight,
             window_vibrancy: false,
+            font_scale: UiFontScale::Standard,
             vault_unlock_policy: VaultUnlockPolicy::PromptWithTimeout,
             vault_timeout_minutes: 10,
             ignore_confidential_clipboard: true,
@@ -243,5 +280,13 @@ mod tests {
         assert!(cfg.ignore_confidential_clipboard);
         assert!(cfg.restore_clipboard_after_autofill);
         assert!(!cfg.window_vibrancy);
+        assert_eq!(cfg.font_scale, UiFontScale::Standard);
+    }
+
+    #[test]
+    fn font_scale_factors_are_monotonic() {
+        let factors: Vec<f32> = UiFontScale::ALL.iter().map(|s| s.factor()).collect();
+        assert!(factors.windows(2).all(|w| w[0] < w[1]));
+        assert!((UiFontScale::Standard.factor() - 1.0).abs() < f32::EPSILON);
     }
 }

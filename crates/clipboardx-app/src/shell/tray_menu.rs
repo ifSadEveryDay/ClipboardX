@@ -150,8 +150,8 @@ impl Render for TrayMenuView {
                                     .child(brand_app_icon(18.0))
                                     .child(
                                         div()
-                                            .text_size(px(11.5))
-                                            .line_height(px(14.0))
+                                            .text_size(crate::theme::fs(11.5))
+                                            .line_height(crate::theme::fs(14.0))
                                             .font_weight(ui_weight_bold())
                                             .text_color(palette.text_primary)
                                             .child("ClipboardX"),
@@ -165,8 +165,8 @@ impl Render for TrayMenuView {
                                     .child(div().size(px(5.5)).rounded(px(999.0)).bg(status_dot))
                                     .child(
                                         div()
-                                            .text_size(px(9.5))
-                                            .line_height(px(12.0))
+                                            .text_size(crate::theme::fs(9.5))
+                                            .line_height(crate::theme::fs(12.0))
                                             .text_color(palette.text_muted)
                                             .child(status_text),
                                     ),
@@ -278,8 +278,8 @@ fn tray_menu_row(
                 .child(app_icon(spec.icon, 13.0, spec.icon_color))
                 .child(
                     div()
-                        .text_size(px(11.5))
-                        .line_height(px(15.0))
+                        .text_size(crate::theme::fs(11.5))
+                        .line_height(crate::theme::fs(15.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(spec.label_color)
                         .truncate()
@@ -291,8 +291,8 @@ fn tray_menu_row(
                 div()
                     .flex_shrink_0()
                     .font_family(mono_font_family())
-                    .text_size(px(9.5))
-                    .line_height(px(12.0))
+                    .text_size(crate::theme::fs(9.5))
+                    .line_height(crate::theme::fs(12.0))
                     .text_color(palette.text_muted)
                     .child(sc.to_owned()),
             )

@@ -1,8 +1,11 @@
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use clipboardx_model::{AppConfig, RgbHex, ThemeId, ThemeMode, ThemeTokens};
 use gpui_kit::component::{Theme as ComponentTheme, ThemeMode as ComponentThemeMode};
-use gpui_kit::{App, BoxShadow, FontWeight, Hsla, Rgba, Window, WindowAppearance, point, px};
+use gpui_kit::{
+    App, BoxShadow, FontWeight, Hsla, Pixels, Rgba, Window, WindowAppearance, point, px,
+};
 
 /// Embedded Fira Code static font weights for monospace rendering.
 const FIRA_CODE_REGULAR: &[u8] = include_bytes!("../../../../assets/fonts/FiraCode-Regular.ttf");
@@ -19,6 +22,29 @@ pub fn register_embedded_fonts(cx: &App) {
     if let Err(err) = cx.text_system().add_fonts(fonts) {
         tracing::warn!(error = %err, "failed to register embedded Fira Code font faces");
     }
+}
+
+/// Current UI text scale stored as `f32` bits (`1.0` = standard size).
+static FONT_SCALE_BITS: AtomicU32 = AtomicU32::new(0x3F80_0000);
+
+/// Applies the global UI text scale used by [`fs`].
+pub fn set_font_scale(factor: f32) {
+    let clamped = if factor.is_finite() {
+        factor.clamp(0.75, 2.0)
+    } else {
+        1.0
+    };
+    FONT_SCALE_BITS.store(clamped.to_bits(), Ordering::Relaxed);
+}
+
+/// Current UI text scale factor.
+pub fn font_scale() -> f32 {
+    f32::from_bits(FONT_SCALE_BITS.load(Ordering::Relaxed))
+}
+
+/// Scales a base font size, line height, or text-bound row height by the user's text scale.
+pub fn fs(base: f32) -> Pixels {
+    px((base * font_scale() * 2.0).round() / 2.0)
 }
 
 /// Primary UI font family (`Noto Sans SC`).
