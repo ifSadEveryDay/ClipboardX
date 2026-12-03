@@ -8,15 +8,16 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use clipboardx_model::{
-    CapsuleExpandTrigger, HotkeyEventKind, LayoutSpec, PlatformBridge, SettingsTab, ThemeId,
-    WindowBlurBehavior,
+    CapsuleExpandTrigger, HotkeyEventKind, LayoutSpec, PlatformBridge, PopupPosition,
+    SettingsTab, ThemeId, WindowBlurBehavior,
 };
 use clipboardx_platform::hotkey::TriggerOutcome;
 use clipboardx_platform::{
     HoverPopupPlacement, TrayAction, WindowResizeEdge, apply_own_window_visual_bounds,
     bring_own_window_to_front, configure_custom_shadow_window, configure_transient_popup_window,
-    cursor_screen_y, is_any_mouse_button_down, is_cursor_over_hover_preview,
-    is_cursor_over_own_window, is_left_mouse_button_down, move_own_window_visual_to,
+    cursor_screen_pos, cursor_screen_y, foreground_caret_screen_rect, is_any_mouse_button_down, is_cursor_over_hover_preview,
+    is_cursor_over_own_window, is_left_mouse_button_down, monitor_work_area_at,
+    move_own_window_visual_to,
     own_window_monitor_work_area, own_window_visual_origin, own_window_visual_rect,
     position_hover_preview_popup, predict_clamped_visual_origin, remember_own_window_hwnd,
     reset_hover_preview_popup_hwnd, reset_transient_popup_hwnd, resize_own_window_clamped,
@@ -220,6 +221,70 @@ fn compute_panel_bounds_from_capsule(
             (px_x, px_y, Some((cap_l - px_x, cap_t - px_y)))
         }
     }
+}
+
+/// Physical gap between the pointer / caret and the summoned panel.
+const POINTER_PANEL_GAP_PHYS: i32 = 8;
+
+/// Places a `phys_panel_w × phys_panel_h` panel next to `anchor` (`left, top, right, bottom`,
+/// physical pixels): below and left-aligned by default, flipped above when the bottom would
+/// overflow, and always clamped inside `work_area` minus `margin`.
+fn place_panel_near_anchor(
+    anchor: (i32, i32, i32, i32),
+    work_area: (i32, i32, i32, i32),
+    phys_panel_w: i32,
+    phys_panel_h: i32,
+    gap: i32,
+    margin: i32,
+) -> (i32, i32) {
+    let (wl, wt, wr, wb) = work_area;
+    let (al, at, _ar, ab) = anchor;
+    let margin = margin.max(0);
+    let min_x = wl + margin;
+    let max_x = (wr - phys_panel_w - margin).max(min_x);
+    let min_y = wt + margin;
+    let max_y = (wb - phys_panel_h - margin).max(min_y);
+
+    let below = ab + gap;
+    let above = at - gap - phys_panel_h;
+    let y = if below <= max_y {
+        below
+    } else if above >= min_y {
+        above
+    } else {
+        below.clamp(min_y, max_y)
+    };
+    let x = al.clamp(min_x, max_x);
+    (x, y)
+}
+
+/// Resolves where a pointer-following panel should anchor, in physical screen pixels.
+fn pointer_anchor_for(position: PopupPosition) -> Option<(i32, i32, i32, i32)> {
+    let caret = if position == PopupPosition::FollowCaret {
+        foreground_caret_screen_rect()
+    } else {
+        None
+    };
+    caret.or_else(|| cursor_screen_pos().map(|(x, y)| (x, y, x, y)))
+}
+
+/// Computes the panel's physical visual origin for a pointer anchor, or `None` when no
+/// monitor information is available on this platform.
+fn pointer_panel_origin(
+    anchor: (i32, i32, i32, i32),
+    phys_panel_w: i32,
+    phys_panel_h: i32,
+    phys_margin: i32,
+) -> Option<(i32, i32)> {
+    let work = monitor_work_area_at(anchor.0, anchor.3)?;
+    Some(place_panel_near_anchor(
+        anchor,
+        work,
+        phys_panel_w,
+        phys_panel_h,
+        POINTER_PANEL_GAP_PHYS,
+        phys_margin,
+    ))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -432,6 +497,8 @@ pub struct AppWorkspaceView {
     hover_expanded_panel: bool,
     capsule_placement: CapsulePlacement,
     free_capsule_panel_offset: Option<(i32, i32)>,
+    /// One-shot pointer / caret anchor (physical pixels) for the next capsule expansion.
+    pending_pointer_anchor: Option<(i32, i32, i32, i32)>,
     history_snapshot_dirty: bool,
     was_slim_before_settings: bool,
     pre_settings_origin: Option<(i32, i32)>,
@@ -500,6 +567,7 @@ impl AppWorkspaceView {
                 center_y: None,
             },
             free_capsule_panel_offset: None,
+            pending_pointer_anchor: None,
             history_snapshot_dirty: false,
             was_slim_before_settings: false,
             pre_settings_origin: None,
@@ -1489,7 +1557,19 @@ impl AppWorkspaceView {
         let phys_h = (target_h * scale).round() as i32;
         let phys_margin = (DOCK_MARGIN_LOGICAL * scale).round() as i32;
 
-        let (target_panel_origin, from_x, from_y) = if let (Some(cap_rect), Some(work)) =
+        let pointer_origin = self
+            .pending_pointer_anchor
+            .take()
+            .filter(|_| !from_hover)
+            .and_then(|anchor| pointer_panel_origin(anchor, phys_w, phys_h, phys_margin));
+        let (target_panel_origin, from_x, from_y) = if let Some(origin) = pointer_origin {
+            // Grow from the panel's own center instead of gliding across the screen.
+            (
+                Some(origin),
+                (target_w - start_w) * 0.5,
+                (target_h - start_h) * 0.5,
+            )
+        } else if let (Some(cap_rect), Some(work)) =
             (own_window_visual_rect(), own_window_monitor_work_area())
         {
             let (px_x, px_y, new_free_offset) = compute_panel_bounds_from_capsule(
@@ -2670,6 +2750,13 @@ impl ShellController {
         self.blur_started_at = None;
 
         let cfg = self.runtime.snapshot_config();
+        // Read the caret / pointer before this app takes focus away from the target window.
+        let pointer_anchor = if open_settings_immediately || !cfg.popup_position.follows_pointer()
+        {
+            None
+        } else {
+            pointer_anchor_for(cfg.popup_position)
+        };
 
         if let Some((handle, view)) = &self.active_window {
             let view = view.clone();
@@ -2679,6 +2766,11 @@ impl ShellController {
                 view.update(cx, |ws, cx| {
                     is_pinned = ws.is_window_pinned();
                     was_capsule_standby = ws.stage != FloatingStage::FullPanel;
+                    ws.pending_pointer_anchor = if was_capsule_standby {
+                        pointer_anchor
+                    } else {
+                        None
+                    };
                     if was_capsule_standby && open_settings_immediately {
                         ws.prepare_settings_for_capsule_expand(target_tab, window, cx);
                         ws.restore_full_panel(true, false, window, cx);
@@ -2790,6 +2882,17 @@ impl ShellController {
                 remember_own_window_hwnd();
                 let _ = any_handle.update(cx, |_, window, _| {
                     sync_native_shadow_region(window, LayoutSpec::WINDOW_RADIUS);
+                    if let Some(anchor) = pointer_anchor {
+                        let scale = window.scale_factor().max(0.5);
+                        let phys_w = (visual_w * scale).round() as i32;
+                        let phys_h = (LayoutSpec::WINDOW_HEIGHT * scale).round() as i32;
+                        let phys_margin = (DOCK_MARGIN_LOGICAL * scale).round() as i32;
+                        if let Some((x, y)) =
+                            pointer_panel_origin(anchor, phys_w, phys_h, phys_margin)
+                        {
+                            move_own_window_visual_to(x, y);
+                        }
+                    }
                 });
                 let keep_topmost = cfg.blur_behavior != WindowBlurBehavior::AutoHide;
                 bring_own_window_to_front(keep_topmost);
@@ -3463,6 +3566,37 @@ fn compute_logical_popup_bounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const WORK: (i32, i32, i32, i32) = (0, 0, 1920, 1040);
+
+    #[test]
+    fn pointer_panel_opens_below_and_left_aligned_with_anchor() {
+        let (x, y) = place_panel_near_anchor((300, 200, 302, 220), WORK, 680, 420, 8, 12);
+        assert_eq!((x, y), (300, 228));
+    }
+
+    #[test]
+    fn pointer_panel_flips_above_when_bottom_overflows() {
+        let (x, y) = place_panel_near_anchor((300, 900, 302, 920), WORK, 680, 420, 8, 12);
+        assert_eq!((x, y), (300, 900 - 8 - 420));
+    }
+
+    #[test]
+    fn pointer_panel_is_clamped_inside_right_edge_and_secondary_monitor() {
+        let (x, _) = place_panel_near_anchor((1900, 100, 1900, 100), WORK, 680, 420, 8, 12);
+        assert_eq!(x, 1920 - 680 - 12);
+
+        let second = (1920, 0, 3840, 1040);
+        let (x2, y2) = place_panel_near_anchor((2000, 50, 2000, 50), second, 680, 420, 8, 12);
+        assert_eq!((x2, y2), (2000, 58));
+    }
+
+    #[test]
+    fn pointer_panel_on_tiny_work_area_stays_at_margin() {
+        let tiny = (0, 0, 500, 300);
+        let (x, y) = place_panel_near_anchor((250, 150, 250, 150), tiny, 680, 420, 8, 12);
+        assert_eq!((x, y), (12, 12));
+    }
 
     #[test]
     fn hover_bridge_keeps_popup_alive_across_gap_and_closes_after_grace() {

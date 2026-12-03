@@ -289,6 +289,34 @@ pub fn cursor_screen_pos() -> Option<(i32, i32)> {
     }
 }
 
+/// Returns the text caret rectangle `(left, top, right, bottom)` of the foreground app in
+/// physical screen pixels, when that app exposes a Win32 caret. Many browser and Electron
+/// editors draw their own caret and report nothing; callers fall back to the mouse position.
+pub fn foreground_caret_screen_rect() -> Option<(i32, i32, i32, i32)> {
+    #[cfg(target_os = "windows")]
+    {
+        windows_impl::foreground_caret_screen_rect()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
+/// Returns the work area `(left, top, right, bottom)` in physical pixels of the monitor
+/// nearest to the physical screen point `(x, y)`.
+pub fn monitor_work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
+    #[cfg(target_os = "windows")]
+    {
+        windows_impl::monitor_work_area_at(x, y)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (x, y);
+        None
+    }
+}
+
 /// Returns whether the primary (left) physical mouse button is currently held down.
 pub fn is_left_mouse_button_down() -> bool {
     #[cfg(target_os = "windows")]
@@ -652,7 +680,7 @@ mod windows_impl {
         DwmSetWindowAttribute,
     };
     use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow,
+        ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow,
     };
     use windows::Win32::System::DataExchange::{
         IsClipboardFormatAvailable, RegisterClipboardFormatW,
@@ -671,8 +699,8 @@ mod windows_impl {
         VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, DefWindowProcW, EnumWindows, GWL_EXSTYLE, GWLP_WNDPROC, GetClientRect,
-        GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
+        CallWindowProcW, DefWindowProcW, EnumWindows, GUITHREADINFO, GWL_EXSTYLE, GWLP_WNDPROC,
+        GetClientRect, GetCursorPos, GetGUIThreadInfo, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
         GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT,
         HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HTTRANSPARENT, HWND_NOTOPMOST, HWND_TOPMOST,
         ICON_BIG, ICON_SMALL, IMAGE_ICON, IsIconic, IsWindow, IsWindowVisible, LR_DEFAULTSIZE,
@@ -1420,6 +1448,63 @@ mod windows_impl {
             Some(pt.y)
         } else {
             None
+        }
+    }
+
+    pub fn foreground_caret_screen_rect() -> Option<(i32, i32, i32, i32)> {
+        let mut info = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: `GetGUIThreadInfo(0, ..)` fills a stack `GUITHREADINFO` for the foreground
+        // thread; `cbSize` is initialized as the API requires.
+        if unsafe { GetGUIThreadInfo(0, &mut info) }.is_err() {
+            return None;
+        }
+        let caret_hwnd = info.hwndCaret;
+        if caret_hwnd.0.is_null() {
+            return None;
+        }
+        let rc = info.rcCaret;
+        let mut top_left = POINT {
+            x: rc.left,
+            y: rc.top,
+        };
+        let mut bottom_right = POINT {
+            x: rc.right,
+            y: rc.bottom,
+        };
+        // SAFETY: `caret_hwnd` comes from the OS for the live foreground thread; `ClientToScreen`
+        // only converts the two stack points from client to screen coordinates.
+        let ok = unsafe {
+            ClientToScreen(caret_hwnd, &mut top_left).as_bool()
+                && ClientToScreen(caret_hwnd, &mut bottom_right).as_bool()
+        };
+        if !ok {
+            return None;
+        }
+        Some((
+            top_left.x,
+            top_left.y,
+            bottom_right.x.max(top_left.x + 1),
+            bottom_right.y.max(top_left.y + 1),
+        ))
+    }
+
+    pub fn monitor_work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
+        // SAFETY: Read-only Win32 monitor queries for a screen point.
+        unsafe {
+            let monitor = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(monitor, &mut info).as_bool() {
+                let w = info.rcWork;
+                Some((w.left, w.top, w.right, w.bottom))
+            } else {
+                None
+            }
         }
     }
 
