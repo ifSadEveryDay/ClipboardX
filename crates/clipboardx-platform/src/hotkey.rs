@@ -379,7 +379,21 @@ impl HotkeyService {
         compact_spec: &str,
         pause_spec: &str,
     ) -> Result<Self, PlatformError> {
-        Self::register_inner(toggle_spec, compact_spec, pause_spec, false)
+        Self::register_inner(toggle_spec, compact_spec, pause_spec, [true, false, false])
+    }
+
+    /// Registers all three global hotkeys, failing only when a slot marked in `required`
+    /// (toggle, compact, pause) cannot be registered; the other slots are best-effort.
+    ///
+    /// Used when the user rebinds one slot, so an unrelated default claimed by another
+    /// program (e.g. `Ctrl+Alt+P`) does not block the change.
+    pub fn register_requiring(
+        toggle_spec: &str,
+        compact_spec: &str,
+        pause_spec: &str,
+        required: [bool; 3],
+    ) -> Result<Self, PlatformError> {
+        Self::register_inner(toggle_spec, compact_spec, pause_spec, required)
     }
 
     /// Registers all three global hotkeys strictly, failing and rolling back if any slot is
@@ -390,7 +404,7 @@ impl HotkeyService {
         compact_spec: &str,
         pause_spec: &str,
     ) -> Result<Self, PlatformError> {
-        Self::register_inner(toggle_spec, compact_spec, pause_spec, true)
+        Self::register_inner(toggle_spec, compact_spec, pause_spec, [true, true, true])
     }
 
     /// Returns `true` when at least one `Win+*` slot is currently served via the Windows
@@ -410,7 +424,7 @@ impl HotkeyService {
         toggle_spec: &str,
         compact_spec: &str,
         pause_spec: &str,
-        strict_all: bool,
+        required: [bool; 3],
     ) -> Result<Self, PlatformError> {
         let toggle_parsed = parse_hotkey_spec(toggle_spec)?;
         let compact_parsed = parse_hotkey_spec(compact_spec)?;
@@ -446,21 +460,21 @@ impl HotkeyService {
                 toggle_parsed,
                 toggle_hk,
                 HotkeyEventKind::TogglePanelPressed,
-                true,
+                required[0],
             ),
             (
                 compact_spec,
                 compact_parsed,
                 compact_hk,
                 HotkeyEventKind::ToggleCompactPressed,
-                strict_all,
+                required[1],
             ),
             (
                 pause_spec,
                 pause_parsed,
                 pause_hk,
                 HotkeyEventKind::TogglePausePressed,
-                strict_all,
+                required[2],
             ),
         ];
 

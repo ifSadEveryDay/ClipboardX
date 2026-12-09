@@ -726,7 +726,19 @@ impl AppRuntime {
                 .map_err(|_| "hotkey mutex poisoned".to_owned())?;
             // Release existing OS hotkey registrations before re-binding unchanged slots.
             *guard = None;
-            match HotkeyService::register_strict(&next_toggle, &next_compact, &next_pause) {
+            // Only the slot being changed must register; the others stay best-effort, as at
+            // startup, so a default claimed by another program cannot block an unrelated edit.
+            let required = [
+                slot == HotkeySlot::Toggle,
+                slot == HotkeySlot::Compact,
+                slot == HotkeySlot::Pause,
+            ];
+            match HotkeyService::register_requiring(
+                &next_toggle,
+                &next_compact,
+                &next_pause,
+                required,
+            ) {
                 Ok(svc) => {
                     *guard = Some(svc);
                 }
