@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -31,7 +31,7 @@ use clipboardx_platform::{
 use clipboardx_storage::{BlobStore, HistoryStore, OsSecretStore, VaultStore, crypto::CryptoKeys};
 use clipboardx_updater::{
     GitHubUpdateClient, apply_atomic_binary_replacement, can_self_update_directory,
-    cleanup_stale_backup, current_platform_key, download_and_verify_release,
+    cleanup_stale_backup, download_release,
 };
 use gpui_kit::{Image, ImageFormat};
 use rust_i18n::t;
@@ -152,6 +152,11 @@ pub struct AppRuntime {
     ocr_download_status: Arc<Mutex<OcrDownloadStatus>>,
     update_status: Arc<Mutex<UpdateStatus>>,
     update_banner_dismissed: AtomicBool,
+    /// `(downloaded, total)` bytes of the update download in flight; total 0 when unknown.
+    update_progress: Arc<(AtomicU64, AtomicU64)>,
+    /// Set when the user asked to update: once the download is staged, the UI loop swaps the
+    /// binary and restarts without a second click.
+    update_auto_apply: Arc<AtomicBool>,
     pub platform: Arc<DesktopPlatformBridge>,
     capture_gate: CaptureGate,
     pub suppressor: SelfWriteSuppressor,
@@ -327,6 +332,8 @@ impl AppRuntime {
             ocr_download_status,
             update_status,
             update_banner_dismissed: AtomicBool::new(false),
+            update_progress: Arc::new((AtomicU64::new(0), AtomicU64::new(0))),
+            update_auto_apply: Arc::new(AtomicBool::new(false)),
             platform,
             capture_gate: gate,
             suppressor,
@@ -1011,6 +1018,20 @@ impl AppRuntime {
             .unwrap_or_default()
     }
 
+    /// Percent of the update download done, when its size is known.
+    pub fn update_download_percent(&self) -> Option<u8> {
+        let done = self.update_progress.0.load(Ordering::Acquire);
+        let total = self.update_progress.1.load(Ordering::Acquire);
+        (total > 0).then(|| ((done.min(total) * 100) / total) as u8)
+    }
+
+    /// True once (and only once) after a user-started update finished downloading: the UI loop
+    /// should call `apply_staged_update` and quit.
+    pub fn take_pending_auto_apply(&self) -> bool {
+        matches!(self.update_status(), UpdateStatus::ReadyToRestart { .. })
+            && self.update_auto_apply.swap(false, Ordering::AcqRel)
+    }
+
     pub fn is_update_banner_dismissed(&self) -> bool {
         self.update_banner_dismissed.load(Ordering::Acquire)
     }
@@ -1064,6 +1085,7 @@ impl AppRuntime {
             .ok();
     }
 
+    /// Downloads `info` and, once staged, has the UI loop install it and restart right away.
     pub fn download_update_async(&self, info: UpdateReleaseInfo) {
         if let Ok(mut s) = self.update_status.lock() {
             if matches!(*s, UpdateStatus::Downloading(_)) {
@@ -1071,16 +1093,20 @@ impl AppRuntime {
             }
             *s = UpdateStatus::Downloading(info.clone());
         }
+        self.update_progress.0.store(0, Ordering::Release);
+        self.update_progress.1.store(0, Ordering::Release);
+        self.update_auto_apply.store(true, Ordering::Release);
         self.update_banner_dismissed.store(false, Ordering::Release);
         self.notify_ui(UiEvent::UpdateStateChanged);
 
         let staging_dir = self.updates_dir.clone();
         let status_arc = Arc::clone(&self.update_status);
+        let progress = Arc::clone(&self.update_progress);
+        let auto_apply = Arc::clone(&self.update_auto_apply);
         let ui_tx = self.ui_tx.clone();
         thread::Builder::new()
             .name("clipboardx-update-download".to_owned())
             .spawn(move || {
-                let client = GitHubUpdateClient::new(app_version());
                 let exe_name = std::env::current_exe()
                     .ok()
                     .and_then(|p| p.file_name().and_then(|s| s.to_str()).map(str::to_owned))
@@ -1091,18 +1117,27 @@ impl AppRuntime {
                             "clipboardx-app".to_owned()
                         }
                     });
-                let next = match download_and_verify_release(
-                    &info,
-                    &staging_dir,
-                    client.public_key_hex(),
-                    current_platform_key(),
-                    &exe_name,
-                ) {
+                let mut last_emit = std::time::Instant::now();
+                let mut last_pct = u64::MAX;
+                let result = download_release(&info, &staging_dir, &exe_name, |done, total| {
+                    progress.0.store(done, Ordering::Release);
+                    progress.1.store(total.unwrap_or(0), Ordering::Release);
+                    let pct = total.filter(|t| *t > 0).map_or(0, |t| done * 100 / t);
+                    if pct != last_pct && last_emit.elapsed() >= Duration::from_millis(150) {
+                        last_pct = pct;
+                        last_emit = std::time::Instant::now();
+                        let _ = ui_tx.send(UiEvent::UpdateStateChanged);
+                    }
+                });
+                let next = match result {
                     Ok(staged_binary) => UpdateStatus::ReadyToRestart {
                         info,
                         staged_binary,
                     },
-                    Err(err) => UpdateStatus::Error(err.to_string()),
+                    Err(err) => {
+                        auto_apply.store(false, Ordering::Release);
+                        UpdateStatus::Error(err.to_string())
+                    }
                 };
                 if let Ok(mut s) = status_arc.lock() {
                     *s = next;

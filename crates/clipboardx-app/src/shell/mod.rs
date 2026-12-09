@@ -3494,6 +3494,14 @@ impl ShellController {
             let config_changed = updates.contains(&UiEvent::ConfigUpdated);
             let history_changed = updates.contains(&UiEvent::HistoryUpdated);
             let update_changed = updates.contains(&UiEvent::UpdateStateChanged);
+            // A user-started update just finished downloading: install it and restart now.
+            if update_changed
+                && self.runtime.take_pending_auto_apply()
+                && let Ok(true) = self.runtime.apply_staged_update()
+            {
+                cx.quit();
+                return;
+            }
             if config_changed {
                 let is_pinned = self
                     .active_window

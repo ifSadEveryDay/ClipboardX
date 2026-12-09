@@ -2664,7 +2664,10 @@ impl SettingsView {
             UpdateStatus::Downloading(_) => (
                 palette.accent_blue_soft,
                 palette.accent_blue,
-                t!("settings.about.downloading").to_string(),
+                match self.runtime.update_download_percent() {
+                    Some(pct) => format!("{} {pct}%", t!("settings.about.downloading")),
+                    None => t!("settings.about.downloading").to_string(),
+                },
             ),
             UpdateStatus::Error(msg) => (palette.bg_window, palette.accent_red, msg.clone()),
             UpdateStatus::Idle => (
@@ -2943,7 +2946,15 @@ impl SettingsView {
                                             }
                                         }))
                                         .child(if is_downloading {
-                                            t!("settings.ocr.connecting_btn").to_string()
+                                            match self.runtime.update_download_percent() {
+                                                Some(pct) => {
+                                                    t!("settings.ocr.downloading_btn", pct = pct)
+                                                        .to_string()
+                                                }
+                                                None => {
+                                                    t!("settings.ocr.connecting_btn").to_string()
+                                                }
+                                            }
                                         } else if is_ready {
                                             t!("settings.about.restart_install").to_string()
                                         } else {

@@ -8,51 +8,37 @@ use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 use crate::http::send_get_with_fallback;
-use crate::manifest::{canonical_asset_signing_bytes, verify_release_asset};
+use crate::manifest::is_trusted_release_url;
 
-/// Downloads a release artifact over HTTPS, verifies SHA-256 and Ed25519 signature,
-/// extracts the binary if packaged as `.zip`, and returns the verified staged binary path.
-pub fn download_and_verify_release(
+/// Downloads a release asset from this repository's GitHub Releases, reporting
+/// `(downloaded_bytes, total_bytes)` as it goes, checks the GitHub-provided SHA-256 when one is
+/// known (catches truncated downloads), unpacks `.zip` packages, and returns the staged binary.
+pub fn download_release(
     info: &UpdateReleaseInfo,
     staging_dir: &Path,
-    public_key_hex: &str,
-    platform_key: &str,
     executable_name: &str,
+    mut on_progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf, UpdaterError> {
-    if !info
-        .download_url
-        .trim()
-        .to_ascii_lowercase()
-        .starts_with("https://")
-    {
-        return Err(UpdaterError::Network(
-            "release download URL must use https://".to_owned(),
-        ));
+    if !is_trusted_release_url(&info.download_url) {
+        return Err(UpdaterError::VerificationFailed);
     }
 
     fs::create_dir_all(staging_dir).map_err(|err| UpdaterError::Install(err.to_string()))?;
-
-    // Verify the detached signature before downloading untrusted bytes.
-    let canonical = canonical_asset_signing_bytes(&info.version, platform_key, &info.sha256_hex);
-    verify_release_asset(
-        public_key_hex,
-        &canonical,
-        &info.signature_hex,
-        &info.download_url,
-    )?;
-
     let part_path = staging_dir.join(format!("release-{}.part", sanitize_tag(&info.version)));
     let _ = fs::remove_file(&part_path);
 
     let mut response = send_get_with_fallback(
-        Duration::from_secs(120),
+        Duration::from_secs(600),
         "ClipboardX-Updater",
         &info.download_url,
         None,
     )?;
+    let total = response.content_length();
 
     let mut out = File::create(&part_path).map_err(|err| UpdaterError::Install(err.to_string()))?;
-    let mut buf = [0u8; 16 * 1024];
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut downloaded = 0u64;
+    on_progress(0, total);
     loop {
         let read = response
             .read(&mut buf)
@@ -62,43 +48,31 @@ pub fn download_and_verify_release(
         }
         out.write_all(&buf[..read])
             .map_err(|err| UpdaterError::Install(err.to_string()))?;
+        downloaded += read as u64;
+        on_progress(downloaded, total);
     }
     out.flush()
         .map_err(|err| UpdaterError::Install(err.to_string()))?;
     drop(out);
 
-    verify_staged_file(
-        &part_path,
-        info,
-        staging_dir,
-        public_key_hex,
-        platform_key,
-        executable_name,
-    )
+    verify_staged_file(&part_path, info, staging_dir, executable_name)
 }
 
-/// Verifies an already-downloaded local artifact against SHA-256 and Ed25519 signature,
-/// extracting the binary payload from `.zip` packages if applicable.
+/// Checks an already-downloaded artifact (SHA-256 only when `info` carries one), extracting
+/// the binary payload from `.zip` packages if applicable.
 pub fn verify_staged_file(
     artifact_path: &Path,
     info: &UpdateReleaseInfo,
     staging_dir: &Path,
-    public_key_hex: &str,
-    platform_key: &str,
     executable_name: &str,
 ) -> Result<PathBuf, UpdaterError> {
-    let canonical = canonical_asset_signing_bytes(&info.version, platform_key, &info.sha256_hex);
-    verify_release_asset(
-        public_key_hex,
-        &canonical,
-        &info.signature_hex,
-        &info.download_url,
-    )?;
-
-    let actual_sha = compute_file_sha256(artifact_path)?;
-    if !actual_sha.eq_ignore_ascii_case(info.sha256_hex.trim()) {
-        let _ = fs::remove_file(artifact_path);
-        return Err(UpdaterError::VerificationFailed);
+    let expected = info.sha256_hex.trim();
+    if !expected.is_empty() {
+        let actual_sha = compute_file_sha256(artifact_path)?;
+        if !actual_sha.eq_ignore_ascii_case(expected) {
+            let _ = fs::remove_file(artifact_path);
+            return Err(UpdaterError::VerificationFailed);
+        }
     }
 
     fs::create_dir_all(staging_dir).map_err(|err| UpdaterError::Install(err.to_string()))?;
@@ -114,6 +88,7 @@ pub fn verify_staged_file(
         fs::copy(artifact_path, &staged_binary)
             .map_err(|err| UpdaterError::Install(err.to_string()))?;
     }
+    let _ = fs::remove_file(artifact_path);
 
     ensure_executable_permissions(&staged_binary)?;
     Ok(staged_binary)
@@ -304,7 +279,6 @@ fn sanitize_tag(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use ed25519_dalek::{Signer, SigningKey};
     use zip::write::SimpleFileOptions;
 
     use super::*;
@@ -334,10 +308,6 @@ mod tests {
         }
 
         let sha = compute_file_sha256(&zip_path).unwrap_or_default();
-        let signing_key = SigningKey::from_bytes(&[23u8; 32]);
-        let pub_hex = hex::encode(signing_key.verifying_key().to_bytes());
-        let msg = canonical_asset_signing_bytes("0.2.0", "windows-x86_64", &sha);
-        let sig_hex = hex::encode(signing_key.sign(&msg).to_bytes());
 
         let info = UpdateReleaseInfo {
             version: "0.2.0".to_owned(),
@@ -346,18 +316,11 @@ mod tests {
             notes: "Test release".to_owned(),
             download_url: "https://example.com/release.zip".to_owned(),
             sha256_hex: sha,
-            signature_hex: sig_hex,
+            signature_hex: String::new(),
         };
 
         let staging = root.join("staging");
-        let staged = verify_staged_file(
-            &zip_path,
-            &info,
-            &staging,
-            &pub_hex,
-            "windows-x86_64",
-            "clipboardx-app.exe",
-        );
+        let staged = verify_staged_file(&zip_path, &info, &staging, "clipboardx-app.exe");
         assert!(staged.is_ok());
 
         if let Ok(staged_bin) = staged {
@@ -386,14 +349,7 @@ mod tests {
         // Tampered SHA-256 must fail verification and delete untrusted artifact.
         let bad_path = root.join("tampered.zip");
         let _ = fs::write(&bad_path, b"corrupted");
-        let bad_res = verify_staged_file(
-            &bad_path,
-            &info,
-            &staging,
-            &pub_hex,
-            "windows-x86_64",
-            "clipboardx-app.exe",
-        );
+        let bad_res = verify_staged_file(&bad_path, &info, &staging, "clipboardx-app.exe");
         assert!(matches!(bad_res, Err(UpdaterError::VerificationFailed)));
         assert!(!bad_path.exists());
 
