@@ -557,6 +557,19 @@ impl HistoryPanel {
         self.active_index
     }
 
+    /// Moves to the next (`forward`) or previous filter tab shown in the current layout,
+    /// wrapping around at either end.
+    fn cycle_filter_tab(&mut self, forward: bool, cx: &mut Context<'_, Self>) {
+        let tabs = if self.is_slim {
+            FilterTab::ALL_SLIM
+        } else {
+            FilterTab::ALL_FULL
+        };
+        let next = next_tab_in(tabs, self.active_tab, forward);
+        self.switch_filter_tab(next, cx);
+        cx.notify();
+    }
+
     fn switch_filter_tab(&mut self, tab: FilterTab, cx: &mut Context<'_, Self>) {
         if self.active_tab == tab {
             return;
@@ -1447,6 +1460,18 @@ impl HistoryPanel {
                     let next = (self.active_index.unwrap_or(0) + 7).min(self.rows.len() - 1);
                     self.select_index(next, cx);
                 }
+                cx.stop_propagation();
+            }
+            // Left/Right cycle the filter tabs while the search box is empty; with a query
+            // they keep moving the text cursor.
+            "left" | "right"
+                if self.search_query.is_empty()
+                    && !secondary
+                    && !mods.shift
+                    && !mods.alt
+                    && !mods.platform =>
+            {
+                self.cycle_filter_tab(key == "right", cx);
                 cx.stop_propagation();
             }
             "home" if self.search_query.is_empty() && !secondary => {
@@ -4660,8 +4685,35 @@ pub(crate) fn load_data_uri_image(raw: &str) -> Option<Arc<Image>> {
     Some(Arc::new(Image::from_bytes(fmt, bytes)))
 }
 
+
+/// Returns the tab after (or before) `current` in `tabs`, wrapping; the first tab when
+/// `current` is not shown in this layout.
+fn next_tab_in(tabs: &[FilterTab], current: FilterTab, forward: bool) -> FilterTab {
+    let Some(first) = tabs.first().copied() else {
+        return current;
+    };
+    let Some(pos) = tabs.iter().position(|t| *t == current) else {
+        return first;
+    };
+    let len = tabs.len();
+    let idx = if forward {
+        (pos + 1) % len
+    } else {
+        (pos + len - 1) % len
+    };
+    tabs[idx]
+}
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn arrow_keys_cycle_filter_tabs_with_wraparound() {
+        let tabs = FilterTab::ALL_FULL;
+        let last = *tabs.last().unwrap_or(&FilterTab::All);
+        assert_eq!(super::next_tab_in(tabs, tabs[0], true), tabs[1]);
+        assert_eq!(super::next_tab_in(tabs, tabs[0], false), last);
+        assert_eq!(super::next_tab_in(tabs, last, true), tabs[0]);
+    }
+
     use super::*;
 
     #[test]
