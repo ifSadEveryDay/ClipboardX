@@ -47,7 +47,6 @@ use crate::vault::{
 };
 
 const WARM_THUMB_BATCH: usize = 2;
-const TAB_HOVER_DWELL_MS: u64 = 55;
 const DUAL_LEFT_LIST_WIDTH: f32 = LayoutSpec::LEFT_LIST_WIDTH;
 const SLIM_LIST_TOP_LOGICAL_Y: f32 = 70.0;
 const LIST_ROW_STRIDE_LOGICAL: f32 = 44.0;
@@ -139,7 +138,6 @@ pub struct HistoryPanel {
     window_pinned: bool,
 
     active_tab: FilterTab,
-    hover_tab_task: Option<Task<()>>,
     active_group: Option<GroupId>,
     groups: Vec<Group>,
     search_query: String,
@@ -262,7 +260,6 @@ impl HistoryPanel {
             is_slim,
             window_pinned: false,
             active_tab: FilterTab::All,
-            hover_tab_task: None,
             active_group: None,
             groups: Vec::new(),
             search_query: String::new(),
@@ -1921,32 +1918,6 @@ impl Render for HistoryPanel {
                                     } else {
                                         palette.text_muted
                                     })
-                                    .on_hover(cx.listener(move |this, entered: &bool, _, cx| {
-                                        if !*entered {
-                                            this.hover_tab_task = None;
-                                            return;
-                                        }
-                                        if !is_blind_dragging()
-                                            && this.active_tab != tab
-                                            && !this.is_editing_inline()
-                                        {
-                                            this.hover_tab_task =
-                                                Some(cx.spawn(async move |weak, cx| {
-                                                    cx.background_executor()
-                                                        .timer(Duration::from_millis(
-                                                            TAB_HOVER_DWELL_MS,
-                                                        ))
-                                                        .await;
-                                                    let _ = weak.update(cx, |panel, cx| {
-                                                        if !is_blind_dragging()
-                                                            && !panel.is_editing_inline()
-                                                        {
-                                                            panel.switch_filter_tab(tab, cx);
-                                                        }
-                                                    });
-                                                }));
-                                        }
-                                    }))
                                     .on_mouse_down(MouseButton::Left, |_, _, _| {
                                         reset_blind_drag_click_guard();
                                     })
@@ -1954,7 +1925,6 @@ impl Render for HistoryPanel {
                                         MouseButton::Left,
                                         cx.listener(move |this, _, _, cx| {
                                             if !is_blind_dragging() && !was_blind_drag_consumed() {
-                                                this.hover_tab_task = None;
                                                 this.switch_filter_tab(tab, cx);
                                             }
                                         }),

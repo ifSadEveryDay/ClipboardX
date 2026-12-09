@@ -223,8 +223,51 @@ fn compute_panel_bounds_from_capsule(
     }
 }
 
-/// Physical gap between the pointer / caret and the summoned panel.
+/// Physical gap between the text caret and the summoned panel.
 const POINTER_PANEL_GAP_PHYS: i32 = 8;
+/// How far inside the panel's top-left corner the mouse pointer lands, in physical pixels, so
+/// the panel opens under the pointer and a click right after opening stays inside it.
+const MOUSE_PANEL_INSET_PHYS: i32 = 16;
+
+/// Where a pointer-following panel anchors, in physical screen pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PointerAnchor {
+    /// Text caret rectangle `(left, top, right, bottom)`; the panel opens below the line.
+    Caret((i32, i32, i32, i32)),
+    /// Mouse position; the panel opens with the pointer just inside its top-left corner.
+    Mouse((i32, i32)),
+}
+
+impl PointerAnchor {
+    fn point(self) -> (i32, i32) {
+        match self {
+            Self::Caret((l, _, _, b)) => (l, b),
+            Self::Mouse(pt) => pt,
+        }
+    }
+}
+
+/// Places a panel with the mouse pointer `inset` pixels inside its top-left corner, shifted
+/// as needed to stay inside `work_area` minus `margin`.
+fn place_panel_under_mouse(
+    mouse: (i32, i32),
+    work_area: (i32, i32, i32, i32),
+    phys_panel_w: i32,
+    phys_panel_h: i32,
+    inset: i32,
+    margin: i32,
+) -> (i32, i32) {
+    let (wl, wt, wr, wb) = work_area;
+    let margin = margin.max(0);
+    let min_x = wl + margin;
+    let max_x = (wr - phys_panel_w - margin).max(min_x);
+    let min_y = wt + margin;
+    let max_y = (wb - phys_panel_h - margin).max(min_y);
+    (
+        (mouse.0 - inset).clamp(min_x, max_x),
+        (mouse.1 - inset).clamp(min_y, max_y),
+    )
+}
 
 /// Places a `phys_panel_w × phys_panel_h` panel next to `anchor` (`left, top, right, bottom`,
 /// physical pixels): below and left-aligned by default, flipped above when the bottom would
@@ -259,32 +302,43 @@ fn place_panel_near_anchor(
 }
 
 /// Resolves where a pointer-following panel should anchor, in physical screen pixels.
-fn pointer_anchor_for(position: PopupPosition) -> Option<(i32, i32, i32, i32)> {
+fn pointer_anchor_for(position: PopupPosition) -> Option<PointerAnchor> {
     let caret = if position == PopupPosition::FollowCaret {
-        foreground_caret_screen_rect()
+        foreground_caret_screen_rect().map(PointerAnchor::Caret)
     } else {
         None
     };
-    caret.or_else(|| cursor_screen_pos().map(|(x, y)| (x, y, x, y)))
+    caret.or_else(|| cursor_screen_pos().map(PointerAnchor::Mouse))
 }
 
 /// Computes the panel's physical visual origin for a pointer anchor, or `None` when no
 /// monitor information is available on this platform.
 fn pointer_panel_origin(
-    anchor: (i32, i32, i32, i32),
+    anchor: PointerAnchor,
     phys_panel_w: i32,
     phys_panel_h: i32,
     phys_margin: i32,
 ) -> Option<(i32, i32)> {
-    let work = monitor_work_area_at(anchor.0, anchor.3)?;
-    Some(place_panel_near_anchor(
-        anchor,
-        work,
-        phys_panel_w,
-        phys_panel_h,
-        POINTER_PANEL_GAP_PHYS,
-        phys_margin,
-    ))
+    let (ax, ay) = anchor.point();
+    let work = monitor_work_area_at(ax, ay)?;
+    Some(match anchor {
+        PointerAnchor::Caret(rect) => place_panel_near_anchor(
+            rect,
+            work,
+            phys_panel_w,
+            phys_panel_h,
+            POINTER_PANEL_GAP_PHYS,
+            phys_margin,
+        ),
+        PointerAnchor::Mouse(pt) => place_panel_under_mouse(
+            pt,
+            work,
+            phys_panel_w,
+            phys_panel_h,
+            MOUSE_PANEL_INSET_PHYS,
+            phys_margin,
+        ),
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -498,7 +552,7 @@ pub struct AppWorkspaceView {
     capsule_placement: CapsulePlacement,
     free_capsule_panel_offset: Option<(i32, i32)>,
     /// One-shot pointer / caret anchor (physical pixels) for the next capsule expansion.
-    pending_pointer_anchor: Option<(i32, i32, i32, i32)>,
+    pending_pointer_anchor: Option<PointerAnchor>,
     history_snapshot_dirty: bool,
     was_slim_before_settings: bool,
     pre_settings_origin: Option<(i32, i32)>,
@@ -1491,6 +1545,8 @@ impl AppWorkspaceView {
         self.capsule_settle_bounce_start = None;
 
         // If currently morphing back down to the mini-capsule, reverse seamlessly in place.
+        // A pointer anchor only applies to this summon, never to a later expansion.
+        let pointer_anchor = self.pending_pointer_anchor.take();
         if allow_expand
             && self.stage == FloatingStage::FullPanel
             && let Some(m) = self.shell_morph
@@ -1557,9 +1613,7 @@ impl AppWorkspaceView {
         let phys_h = (target_h * scale).round() as i32;
         let phys_margin = (DOCK_MARGIN_LOGICAL * scale).round() as i32;
 
-        let pointer_origin = self
-            .pending_pointer_anchor
-            .take()
+        let pointer_origin = pointer_anchor
             .filter(|_| !from_hover)
             .and_then(|anchor| pointer_panel_origin(anchor, phys_w, phys_h, phys_margin));
         let (target_panel_origin, from_x, from_y) = if let Some(origin) = pointer_origin {
@@ -2756,6 +2810,11 @@ impl ShellController {
         } else {
             pointer_anchor_for(cfg.popup_position)
         };
+        if pointer_anchor.is_some() {
+            // Relocating, expanding and activating at the pointer takes longer than opening in
+            // place; don't read the transient focus hand-off as a blur.
+            self.suppress_blur_until = Some(Instant::now() + Duration::from_millis(700));
+        }
 
         if let Some((handle, view)) = &self.active_window {
             let view = view.clone();
@@ -3588,6 +3647,22 @@ mod tests {
         let second = (1920, 0, 3840, 1040);
         let (x2, y2) = place_panel_near_anchor((2000, 50, 2000, 50), second, 680, 420, 8, 12);
         assert_eq!((x2, y2), (2000, 58));
+    }
+
+    #[test]
+    fn mouse_panel_opens_with_pointer_inside_top_left() {
+        let (x, y) = place_panel_under_mouse((500, 300), WORK, 680, 420, 16, 12);
+        assert_eq!((x, y), (484, 284));
+        let (px, py) = (500, 300);
+        assert!(px > x && px < x + 680 && py > y && py < y + 420);
+    }
+
+    #[test]
+    fn mouse_panel_shifts_to_stay_on_screen_near_edges() {
+        let (x, y) = place_panel_under_mouse((1910, 1030), WORK, 680, 420, 16, 12);
+        assert_eq!((x, y), (1920 - 680 - 12, 1040 - 420 - 12));
+        let (x2, y2) = place_panel_under_mouse((2, 2), WORK, 680, 420, 16, 12);
+        assert_eq!((x2, y2), (12, 12));
     }
 
     #[test]
