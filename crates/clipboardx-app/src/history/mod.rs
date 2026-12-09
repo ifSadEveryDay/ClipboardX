@@ -4685,7 +4685,6 @@ pub(crate) fn load_data_uri_image(raw: &str) -> Option<Arc<Image>> {
     Some(Arc::new(Image::from_bytes(fmt, bytes)))
 }
 
-
 /// Returns the tab after (or before) `current` in `tabs`, wrapping; the first tab when
 /// `current` is not shown in this layout.
 fn next_tab_in(tabs: &[FilterTab], current: FilterTab, forward: bool) -> FilterTab {
