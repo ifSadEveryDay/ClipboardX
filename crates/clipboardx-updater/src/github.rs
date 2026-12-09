@@ -6,16 +6,18 @@ use serde::Deserialize;
 use crate::http::{format_reqwest_error, send_get_with_fallback};
 use crate::manifest::{
     DEFAULT_RELEASE_PUBLIC_KEY_HEX, RELEASE_MANIFEST_ASSET_NAME, SignedUpdateManifest,
-    canonical_asset_signing_bytes, current_platform_key, is_newer_semver, verify_ed25519_hex,
+    canonical_asset_signing_bytes, current_platform_key, is_newer_semver, verify_release_asset,
 };
 
+// Keep these in sync with `manifest::RELEASE_REPO_SLUG`.
 const DEFAULT_GITHUB_RELEASES_URL: &str =
-    "https://api.github.com/repos/GXSZone/ClipboardX/releases";
-const DEFAULT_GITHUB_LATEST_WEB_URL: &str = "https://github.com/GXSZone/ClipboardX/releases/latest";
+    "https://api.github.com/repos/ifSadEveryDay/ClipboardX/releases";
+const DEFAULT_GITHUB_LATEST_WEB_URL: &str =
+    "https://github.com/ifSadEveryDay/ClipboardX/releases/latest";
 const DEFAULT_GITHUB_RELEASE_TAG_BASE_URL: &str =
-    "https://github.com/GXSZone/ClipboardX/releases/tag";
+    "https://github.com/ifSadEveryDay/ClipboardX/releases/tag";
 const DEFAULT_GITHUB_DOWNLOAD_BASE_URL: &str =
-    "https://github.com/GXSZone/ClipboardX/releases/download";
+    "https://github.com/ifSadEveryDay/ClipboardX/releases/download";
 
 #[derive(Debug, Deserialize)]
 struct GitHubReleaseDto {
@@ -36,7 +38,8 @@ struct GitHubAssetDto {
     browser_download_url: String,
 }
 
-/// Zero-telemetry GitHub Releases updater checking Ed25519-signed `clipboardx-manifest.json`.
+/// Zero-telemetry GitHub Releases updater checking `clipboardx-manifest.json` (Ed25519-signed
+/// when a release key is configured, otherwise pinned to this repository's release downloads).
 #[derive(Debug, Clone)]
 pub struct GitHubUpdateClient {
     current_version: String,
@@ -114,7 +117,7 @@ impl GitHubUpdateClient {
 
         let msg =
             canonical_asset_signing_bytes(&manifest.version, &self.platform_key, &asset.sha256_hex);
-        verify_ed25519_hex(&self.public_key_hex, &msg, &asset.signature_hex)?;
+        verify_release_asset(&self.public_key_hex, &msg, &asset.signature_hex, &asset.url)?;
 
         let release_url = format!(
             "{DEFAULT_GITHUB_RELEASE_TAG_BASE_URL}/v{}",

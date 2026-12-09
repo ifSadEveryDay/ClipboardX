@@ -29,6 +29,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Build release binary
+        env:
+          CLIPBOARDX_BUILD_VERSION: ${{ github.ref_name }}
         run: cargo build --release -p clipboardx-app
 
       - name: Package Windows Portable ZIP & NSIS Setup Installer
@@ -38,7 +40,8 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/${{ matrix.bin }} dist/ClipboardX.exe
           Compress-Archive -Path dist/ClipboardX.exe -DestinationPath dist/clipboardx-windows-x86_64-portable.zip
-          Remove-Item dist/ClipboardX.exe
+          # Single-file portable build: download and run, no install or unzip needed.
+          Move-Item dist/ClipboardX.exe dist/ClipboardX-portable.exe
 
           $ver = "${{ github.ref_name }}".TrimStart('v')
           $nsi = @"
@@ -200,25 +203,16 @@ jobs:
           cd artifacts
           sha256sum * > SHA256SUMS.txt
 
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Sign release update manifest
-        env:
-          CLIPBOARDX_RELEASE_SIGNING_KEY: ${{ secrets.CLIPBOARDX_RELEASE_SIGNING_KEY }}
+      - name: Generate update manifest
         run: |
-          if [ -z "${CLIPBOARDX_RELEASE_SIGNING_KEY:-}" ]; then
-            echo "CLIPBOARDX_RELEASE_SIGNING_KEY secret is not configured; skipping signed manifest."
-            exit 0
-          fi
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          MANIFEST_NOTES=$(cat manifest_notes.txt)
-          cargo run --release -p clipboardx-updater --example sign_manifest -- \
+          python3 .github/scripts/make_update_manifest.py \
             "${{ github.ref_name }}" \
             "${{ github.repository }}" \
             "artifacts" \
             "$PUBLISHED_AT" \
-            "$MANIFEST_NOTES"
+            "manifest_notes.txt"
+          cat artifacts/clipboardx-manifest.json
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

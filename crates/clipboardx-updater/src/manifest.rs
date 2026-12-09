@@ -7,10 +7,43 @@ use serde::{Deserialize, Serialize};
 /// Canonical manifest filename attached to each signed GitHub Release.
 pub const RELEASE_MANIFEST_ASSET_NAME: &str = "clipboardx-manifest.json";
 
-/// Official ClipboardX Ed25519 release verifying key (32-byte hex).
-/// Override via `GitHubUpdateClient::with_public_key_hex` in custom forks or tests.
-pub const DEFAULT_RELEASE_PUBLIC_KEY_HEX: &str =
-    "ecc85dfdfcafe953e81df29f703af4a11143afeaefbc3a88b19664188bfb7079";
+/// Ed25519 public key that release manifests must be signed with.
+///
+/// Empty in this fork: its releases ship an unsigned manifest, and assets are trusted only when
+/// they come over HTTPS from [`RELEASE_DOWNLOAD_PREFIX`] and match the manifest's SHA-256.
+pub const DEFAULT_RELEASE_PUBLIC_KEY_HEX: &str = "";
+
+/// GitHub repository (`owner/name`) whose Releases this build updates from.
+pub const RELEASE_REPO_SLUG: &str = "ifSadEveryDay/ClipboardX";
+
+/// Every update download must start with this prefix when the manifest is unsigned.
+pub const RELEASE_DOWNLOAD_PREFIX: &str =
+    "https://github.com/ifSadEveryDay/ClipboardX/releases/download/";
+
+/// Returns `true` when `url` points at a release asset of [`RELEASE_REPO_SLUG`].
+pub fn is_trusted_release_url(url: &str) -> bool {
+    let url = url.trim();
+    url.starts_with(RELEASE_DOWNLOAD_PREFIX) && !url.contains("..")
+}
+
+/// Verifies a release asset: with a public key, its Ed25519 signature; without one (unsigned
+/// fork releases), that the asset is served from this repository's GitHub Releases.
+pub fn verify_release_asset(
+    verifying_key_hex: &str,
+    message: &[u8],
+    signature_hex: &str,
+    download_url: &str,
+) -> Result<(), UpdaterError> {
+    if verifying_key_hex.trim().is_empty() {
+        if is_trusted_release_url(download_url) {
+            Ok(())
+        } else {
+            Err(UpdaterError::VerificationFailed)
+        }
+    } else {
+        verify_ed25519_hex(verifying_key_hex, message, signature_hex)
+    }
+}
 
 /// Platform-specific binary artifact metadata inside a signed release manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,8 +193,34 @@ impl Ord for ParsedSemver {
                 // Stable release takes precedence over pre-release with the same numeric version.
                 (None, Some(_)) => std::cmp::Ordering::Greater,
                 (Some(_), None) => std::cmp::Ordering::Less,
-                (Some(a), Some(b)) => a.cmp(b),
+                (Some(a), Some(b)) => cmp_prerelease(a, b),
             })
+    }
+}
+
+/// Compares pre-release strings by dot-separated identifiers as SemVer 2.0 specifies:
+/// numeric identifiers numerically and below alphanumeric ones, then by identifier count.
+fn cmp_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let mut left = a.split('.');
+    let mut right = b.split('.');
+    loop {
+        match (left.next(), right.next()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(x), Some(y)) => {
+                let ord = match (x.parse::<u64>(), y.parse::<u64>()) {
+                    (Ok(nx), Ok(ny)) => nx.cmp(&ny),
+                    (Ok(_), Err(_)) => Ordering::Less,
+                    (Err(_), Ok(_)) => Ordering::Greater,
+                    (Err(_), Err(_)) => x.cmp(y),
+                };
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+        }
     }
 }
 
@@ -185,6 +244,41 @@ mod tests {
         assert!(!is_newer_semver("0.2.0", "0.1.9"));
         assert!(!is_newer_semver("0.2.0", "0.2.0"));
         assert!(!is_newer_semver("invalid", "0.2.0"));
+    }
+
+    #[test]
+    fn semver_orders_numeric_prerelease_identifiers_numerically() {
+        assert!(is_newer_semver("0.3.4-custom.9", "v0.3.4-custom.10"));
+        assert!(is_newer_semver("0.3.4-custom.4", "0.3.4-custom.5"));
+        assert!(!is_newer_semver("0.3.4-custom.10", "0.3.4-custom.9"));
+        assert!(is_newer_semver("0.3.3", "0.3.4-custom.5"));
+        assert!(is_newer_semver("0.3.4-custom.5", "0.3.5-custom.1"));
+    }
+
+    #[test]
+    fn unsigned_assets_are_trusted_only_from_this_repo() {
+        let ok = format!(
+            "{RELEASE_DOWNLOAD_PREFIX}v0.3.4-custom.5/clipboardx-windows-x86_64-portable.zip"
+        );
+        assert!(verify_release_asset("", b"m", "", &ok).is_ok());
+        assert!(matches!(
+            verify_release_asset(
+                "",
+                b"m",
+                "",
+                "https://github.com/someone/else/releases/download/v1/x.zip"
+            ),
+            Err(UpdaterError::VerificationFailed)
+        ));
+        assert!(matches!(
+            verify_release_asset(
+                "",
+                b"m",
+                "",
+                &format!("{RELEASE_DOWNLOAD_PREFIX}../../x.zip")
+            ),
+            Err(UpdaterError::VerificationFailed)
+        ));
     }
 
     #[test]

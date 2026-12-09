@@ -70,7 +70,7 @@ Pre-built binaries are available on [GitHub Releases](https://github.com/GXSZone
 
 | Platform | Package |
 | :--- | :--- |
-| **Windows (x86_64)** | `clipboardx-windows-x86_64-setup.exe` (Installer) · `clipboardx-windows-x86_64-portable.zip` (Portable) |
+| **Windows (x86_64)** | `clipboardx-windows-x86_64-setup.exe` (Installer) · `ClipboardX-portable.exe` (Portable, single file) · `clipboardx-windows-x86_64-portable.zip` (Portable) |
 | **macOS (Apple Silicon)** | `clipboardx-macos-aarch64.dmg` · `clipboardx-macos-aarch64.zip` |
 | **Linux (x86_64)** | `clipboardx-linux-x86_64.AppImage` · `clipboardx-linux-x86_64.tar.gz` |
 

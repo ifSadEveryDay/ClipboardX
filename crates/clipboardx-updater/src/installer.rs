@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 use crate::http::send_get_with_fallback;
-use crate::manifest::{canonical_asset_signing_bytes, verify_ed25519_hex};
+use crate::manifest::{canonical_asset_signing_bytes, verify_release_asset};
 
 /// Downloads a release artifact over HTTPS, verifies SHA-256 and Ed25519 signature,
 /// extracts the binary if packaged as `.zip`, and returns the verified staged binary path.
@@ -34,7 +34,12 @@ pub fn download_and_verify_release(
 
     // Verify the detached signature before downloading untrusted bytes.
     let canonical = canonical_asset_signing_bytes(&info.version, platform_key, &info.sha256_hex);
-    verify_ed25519_hex(public_key_hex, &canonical, &info.signature_hex)?;
+    verify_release_asset(
+        public_key_hex,
+        &canonical,
+        &info.signature_hex,
+        &info.download_url,
+    )?;
 
     let part_path = staging_dir.join(format!("release-{}.part", sanitize_tag(&info.version)));
     let _ = fs::remove_file(&part_path);
@@ -83,7 +88,12 @@ pub fn verify_staged_file(
     executable_name: &str,
 ) -> Result<PathBuf, UpdaterError> {
     let canonical = canonical_asset_signing_bytes(&info.version, platform_key, &info.sha256_hex);
-    verify_ed25519_hex(public_key_hex, &canonical, &info.signature_hex)?;
+    verify_release_asset(
+        public_key_hex,
+        &canonical,
+        &info.signature_hex,
+        &info.download_url,
+    )?;
 
     let actual_sha = compute_file_sha256(artifact_path)?;
     if !actual_sha.eq_ignore_ascii_case(info.sha256_hex.trim()) {

@@ -15,7 +15,8 @@ pub use installer::{
     download_and_verify_release, verify_staged_file,
 };
 pub use manifest::{
-    DEFAULT_RELEASE_PUBLIC_KEY_HEX, ManifestAsset, RELEASE_MANIFEST_ASSET_NAME,
-    SignedUpdateManifest, canonical_asset_signing_bytes, current_platform_key, is_newer_semver,
-    verify_ed25519_hex,
+    DEFAULT_RELEASE_PUBLIC_KEY_HEX, ManifestAsset, RELEASE_DOWNLOAD_PREFIX,
+    RELEASE_MANIFEST_ASSET_NAME, RELEASE_REPO_SLUG, SignedUpdateManifest,
+    canonical_asset_signing_bytes, current_platform_key, is_newer_semver, is_trusted_release_url,
+    verify_ed25519_hex, verify_release_asset,
 };

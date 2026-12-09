@@ -27,8 +27,8 @@ use crate::theme::{
     ui_font_family, ui_weight_bold,
 };
 
-const REPO_URL: &str = "https://github.com/GXSZone/ClipboardX";
-const ISSUES_URL: &str = "https://github.com/GXSZone/ClipboardX/issues";
+const REPO_URL: &str = "https://github.com/ifSadEveryDay/ClipboardX";
+const ISSUES_URL: &str = "https://github.com/ifSadEveryDay/ClipboardX/issues";
 const NOTICES_URL: &str = "https://github.com/GXSZone/ClipboardX/blob/main/LICENSE-MIT";
 
 const KEEP_DAYS_OPTIONS: &[u32] = &[7, 30, 90, 365];
@@ -2652,7 +2652,7 @@ impl SettingsView {
                 palette.accent_green,
                 t!(
                     "settings.about.up_to_date",
-                    version = env!("CARGO_PKG_VERSION")
+                    version = crate::state::app_version()
                 )
                 .to_string(),
             ),
@@ -3048,7 +3048,7 @@ impl SettingsView {
                                                     })
                                                     .child(format!(
                                                         "v{}",
-                                                        env!("CARGO_PKG_VERSION")
+                                                        crate::state::app_version()
                                                     )),
                                             )
                                             .when_some(

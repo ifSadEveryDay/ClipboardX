@@ -58,7 +58,17 @@ fn main() {
 
     let start_minimized = std::env::args().any(|arg| arg == "--minimized" || arg == "--silent");
 
-    let Some(_instance_guard) = clipboardx_platform::try_acquire_single_instance() else {
+    let after_update = std::env::args().any(|arg| arg == state::RELAUNCH_AFTER_UPDATE_ARG);
+    let mut instance_guard = clipboardx_platform::try_acquire_single_instance();
+    if after_update {
+        // The updated build is started just before the old one quits; give it time to exit.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while instance_guard.is_none() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            instance_guard = clipboardx_platform::try_acquire_single_instance();
+        }
+    }
+    let Some(_instance_guard) = instance_guard else {
         if let Ok(paths) = AppPaths::resolve_default() {
             let _ = std::fs::create_dir_all(&paths.data_dir);
             let _ = std::fs::write(paths.data_dir.join("wakeup.signal"), b"wake");

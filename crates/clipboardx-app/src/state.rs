@@ -1038,7 +1038,7 @@ impl AppRuntime {
         thread::Builder::new()
             .name("clipboardx-update-check".to_owned())
             .spawn(move || {
-                let client = GitHubUpdateClient::new(env!("CARGO_PKG_VERSION"));
+                let client = GitHubUpdateClient::new(app_version());
                 let next = match client.check_latest(channel) {
                     Ok(Some(info)) => UpdateStatus::Available(info),
                     Ok(None) => UpdateStatus::UpToDate,
@@ -1068,7 +1068,7 @@ impl AppRuntime {
         thread::Builder::new()
             .name("clipboardx-update-download".to_owned())
             .spawn(move || {
-                let client = GitHubUpdateClient::new(env!("CARGO_PKG_VERSION"));
+                let client = GitHubUpdateClient::new(app_version());
                 let exe_name = std::env::current_exe()
                     .ok()
                     .and_then(|p| p.file_name().and_then(|s| s.to_str()).map(str::to_owned))
@@ -1114,7 +1114,10 @@ impl AppRuntime {
         })?;
         match apply_atomic_binary_replacement(&staged.1, &target) {
             Ok(_) => {
-                let relaunched = std::process::Command::new(&target).spawn().is_ok();
+                let relaunched = std::process::Command::new(&target)
+                    .arg(RELAUNCH_AFTER_UPDATE_ARG)
+                    .spawn()
+                    .is_ok();
                 if let Ok(mut s) = self.update_status.lock() {
                     *s = UpdateStatus::AppliedPendingRelaunch(staged.0);
                 }
@@ -1161,6 +1164,20 @@ fn download_rapidocr_manifest_and_install(
         .map_err(|err| err.to_string())
 }
 
+/// The version this build reports and updates from: the release tag when CI built it
+/// (`CLIPBOARDX_BUILD_VERSION`, e.g. `v0.3.4-custom.5`), else the crate version.
+pub fn app_version() -> &'static str {
+    option_env!("CLIPBOARDX_BUILD_VERSION")
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map_or(env!("CARGO_PKG_VERSION"), |v| {
+            v.trim_start_matches(['v', 'V'])
+        })
+}
+
+/// Argument a freshly updated build is relaunched with; it waits for the old instance to exit.
+pub const RELAUNCH_AFTER_UPDATE_ARG: &str = "--relaunch-after-update";
+
 fn spawn_startup_update_check(
     channel: clipboardx_model::UpdateChannel,
     ignored_version: Option<String>,
@@ -1172,7 +1189,7 @@ fn spawn_startup_update_check(
         .spawn(move || {
             thread::sleep(Duration::from_secs(12));
             {
-                let client = GitHubUpdateClient::new(env!("CARGO_PKG_VERSION"));
+                let client = GitHubUpdateClient::new(app_version());
                 match client.check_latest(channel) {
                     Ok(Some(info)) => {
                         let clean_found = info.version.trim().trim_start_matches(['v', 'V']);
