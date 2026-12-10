@@ -100,7 +100,7 @@ INSERT OR REPLACE INTO vault_meta(key, value) VALUES ('version', '1');
 "#;
 
 /// Latest `history.db` schema version recorded in `schema_meta.version`.
-pub const HISTORY_SCHEMA_VERSION: i64 = 2;
+pub const HISTORY_SCHEMA_VERSION: i64 = 3;
 
 /// Brings `history.db` up to [`HISTORY_SCHEMA_VERSION`], applying each pending step once.
 pub fn migrate_history_db(conn: &Connection) -> Result<(), StorageError> {
@@ -111,6 +111,29 @@ pub fn migrate_history_db(conn: &Connection) -> Result<(), StorageError> {
     }
     if current < 2 {
         migrate_history_v1_to_v2(conn)?;
+    }
+    if current < 3 {
+        migrate_history_v2_to_v3(conn)?;
+    }
+    Ok(())
+}
+
+/// v3 scopes pin-to-top to the filter tab it was set in: adds `pin_scope` (the tab's
+/// snake_case name). Pins made before this were global and now belong to the All tab.
+fn migrate_history_v2_to_v3(conn: &Connection) -> Result<(), StorageError> {
+    let columns = clip_item_columns(conn)?;
+    let mut sql = String::from("BEGIN IMMEDIATE;\n");
+    if !columns.iter().any(|c| c == "pin_scope") {
+        sql.push_str("ALTER TABLE clip_items ADD COLUMN pin_scope TEXT NOT NULL DEFAULT 'all';\n");
+    }
+    sql.push_str(
+        "INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('version', '3');\nCOMMIT;",
+    );
+    if let Err(err) = conn.execute_batch(&sql) {
+        let _ = conn.execute_batch("ROLLBACK;");
+        return Err(StorageError::Database(format!(
+            "history migration v3 failed: {err}"
+        )));
     }
     Ok(())
 }

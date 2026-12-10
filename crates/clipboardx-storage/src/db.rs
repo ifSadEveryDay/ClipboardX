@@ -43,7 +43,22 @@ pub struct ImportedItemState<'a> {
 }
 
 /// Display order shared by every list and search query: fixed pins first, then most recent.
-const LIST_ORDER_SQL: &str = "(c.pin_order IS NULL) ASC, c.pin_order ASC, c.updated_at DESC";
+/// Pin position of `c` within the tab bound as `?1` (NULL when not pinned in that tab).
+const SCOPED_PIN_SQL: &str = "(CASE WHEN c.pin_scope = ?1 THEN c.pin_order END)";
+
+/// Storage key of the tab a pin belongs to; pins only lift items inside that same tab.
+pub fn pin_scope_key(tab: FilterTab) -> &'static str {
+    match tab {
+        FilterTab::All => "all",
+        FilterTab::Accounts => "accounts",
+        FilterTab::Text => "text",
+        FilterTab::Image => "image",
+        FilterTab::Code => "code",
+        FilterTab::Color => "color",
+        FilterTab::Files => "files",
+        FilterTab::Favorites => "favorites",
+    }
+}
 
 /// Candidate row returned for full-text, pinyin, regex, and fuzzy search ranking.
 #[derive(Debug, Clone)]
@@ -207,7 +222,10 @@ impl HistoryStore {
         limit: usize,
     ) -> Result<Vec<SearchCandidate>, StorageError> {
         let mut clauses = Vec::new();
-        let mut bind_vals: Vec<rusqlite::types::Value> = Vec::new();
+        // `?1` is always the pin scope of the tab being listed (see `SCOPED_PIN_SQL`).
+        let mut bind_vals: Vec<rusqlite::types::Value> = vec![rusqlite::types::Value::Text(
+            pin_scope_key(tab).to_owned(),
+        )];
 
         match tab {
             FilterTab::All | FilterTab::Accounts => {}
@@ -269,10 +287,10 @@ impl HistoryStore {
             "SELECT c.id, c.content_hash, c.kind, c.detected_subtype, c.detected_lang,
                     c.preview_text, c.alias, c.ocr_text, c.thumb_ref, c.source_app_name,
                     c.is_favorite, c.group_id, c.use_count, c.byte_size, c.meta_json,
-                    c.created_at, c.updated_at, c.search_text, c.pinyin_index, c.pin_order
+                    c.created_at, c.updated_at, c.search_text, c.pinyin_index, {SCOPED_PIN_SQL}
              FROM clip_items c
              {where_sql}
-             ORDER BY {LIST_ORDER_SQL}
+             ORDER BY ({SCOPED_PIN_SQL} IS NULL) ASC, {SCOPED_PIN_SQL} ASC, c.updated_at DESC
              LIMIT ?{limit_idx}"
         );
 
@@ -365,18 +383,27 @@ impl HistoryStore {
         Ok(favorite != 0)
     }
 
-    /// Pins an item to the end of the fixed pin-to-top list. Already pinned items keep their slot.
+    /// Pins an item in the All tab (see [`Self::pin_item_in`]).
     pub fn pin_item(&self, id: ClipItemId) -> Result<(), StorageError> {
+        self.pin_item_in(id, FilterTab::All)
+    }
+
+    /// Pins an item to the end of `tab`'s pin-to-top list. A pin only lifts the item inside
+    /// that tab; pinning it in another tab moves the pin there. Re-pinning in the same tab
+    /// keeps its slot.
+    pub fn pin_item_in(&self, id: ClipItemId, tab: FilterTab) -> Result<(), StorageError> {
         let conn = self.lock_conn()?;
-        let current = read_pin_order(&conn, id)?;
-        if current.is_some() {
+        let scope = pin_scope_key(tab);
+        let (order, current_scope) = read_pin_state(&conn, id)?;
+        if order.is_some() && current_scope == scope {
             return Ok(());
         }
         conn.execute(
             "UPDATE clip_items
-             SET pin_order = (SELECT COALESCE(MAX(pin_order), 0) + 1 FROM clip_items)
+             SET pin_order = (SELECT COALESCE(MAX(pin_order), 0) + 1 FROM clip_items),
+                 pin_scope = ?2
              WHERE id = ?1",
-            params![id.0],
+            params![id.0, scope],
         )
         .map_err(|err| StorageError::Database(format!("pin_item failed: {err}")))?;
         Ok(())
@@ -385,10 +412,10 @@ impl HistoryStore {
     /// Removes an item from the pinned list and renumbers remaining pins compactly from 1.
     pub fn unpin_item(&self, id: ClipItemId) -> Result<(), StorageError> {
         let mut conn = self.lock_conn()?;
-        if read_pin_order(&conn, id)?.is_none() {
+        if read_pin_state(&conn, id)?.0.is_none() {
             return Ok(());
         }
-        let mut ids = load_pinned_ids(&conn)?;
+        let mut ids: Vec<i64> = load_pinned(&conn)?.into_iter().map(|(pid, _)| pid).collect();
         ids.retain(|pid| *pid != id.0);
         let tx = conn
             .transaction()
@@ -404,23 +431,95 @@ impl HistoryStore {
         Ok(())
     }
 
-    /// Moves a pinned item one step up/down or to the top of the pinned list, renumbering
-    /// compactly. Returns `false` when the item is not pinned or is already at the boundary.
+    /// Moves a pin within the All tab (see [`Self::move_pinned_in`]).
     pub fn move_pinned(&self, id: ClipItemId, step: PinMove) -> Result<bool, StorageError> {
-        let mut conn = self.lock_conn()?;
-        let mut ids = load_pinned_ids(&conn)?;
-        let Some(pos) = ids.iter().position(|pid| *pid == id.0) else {
+        self.move_pinned_in(id, step, FilterTab::All)
+    }
+
+    /// Moves a pinned item one step up/down or to the top of `tab`'s pinned list, renumbering
+    /// compactly. Returns `false` when the item is not pinned in `tab` or is already at the
+    /// boundary.
+    pub fn move_pinned_in(
+        &self,
+        id: ClipItemId,
+        step: PinMove,
+        tab: FilterTab,
+    ) -> Result<bool, StorageError> {
+        self.reorder_scope(tab, |ids| {
+            let Some(pos) = ids.iter().position(|pid| *pid == id.0) else {
+                return false;
+            };
+            let target = match step {
+                PinMove::Up | PinMove::Top if pos == 0 => return false,
+                PinMove::Down if pos + 1 >= ids.len() => return false,
+                PinMove::Up => pos - 1,
+                PinMove::Down => pos + 1,
+                PinMove::Top => 0,
+            };
+            let moved = ids.remove(pos);
+            ids.insert(target, moved);
+            true
+        })
+    }
+
+    /// Drag-to-reorder within the All tab (see [`Self::move_pinned_to_in`]).
+    pub fn move_pinned_to(&self, id: ClipItemId, target: ClipItemId) -> Result<bool, StorageError> {
+        self.move_pinned_to_in(id, target, FilterTab::All)
+    }
+
+    /// Moves pinned item `id` into the slot currently held by pinned item `target` in `tab`
+    /// (drag and drop). Dragging downwards lands after `target`, upwards lands before it.
+    /// Returns `false` when either item is not pinned in `tab` or both are the same item.
+    pub fn move_pinned_to_in(
+        &self,
+        id: ClipItemId,
+        target: ClipItemId,
+        tab: FilterTab,
+    ) -> Result<bool, StorageError> {
+        if id == target {
             return Ok(false);
-        };
-        let target = match step {
-            PinMove::Up | PinMove::Top if pos == 0 => return Ok(false),
-            PinMove::Down if pos + 1 >= ids.len() => return Ok(false),
-            PinMove::Up => pos - 1,
-            PinMove::Down => pos + 1,
-            PinMove::Top => 0,
-        };
-        let moved = ids.remove(pos);
-        ids.insert(target, moved);
+        }
+        self.reorder_scope(tab, |ids| {
+            let (Some(pos), Some(target_pos)) = (
+                ids.iter().position(|pid| *pid == id.0),
+                ids.iter().position(|pid| *pid == target.0),
+            ) else {
+                return false;
+            };
+            let moved = ids.remove(pos);
+            ids.insert(target_pos, moved);
+            true
+        })
+    }
+
+    /// Reorders the pins of one tab with `reorder`, leaving other tabs' pins in their slots.
+    fn reorder_scope(
+        &self,
+        tab: FilterTab,
+        reorder: impl FnOnce(&mut Vec<i64>) -> bool,
+    ) -> Result<bool, StorageError> {
+        let mut conn = self.lock_conn()?;
+        let scope = pin_scope_key(tab);
+        let all = load_pinned(&conn)?;
+        let mut scoped: Vec<i64> = all
+            .iter()
+            .filter(|(_, s)| s == scope)
+            .map(|(pid, _)| *pid)
+            .collect();
+        if !reorder(&mut scoped) {
+            return Ok(false);
+        }
+        let mut next = scoped.into_iter();
+        let ids: Vec<i64> = all
+            .iter()
+            .map(|(pid, s)| {
+                if s == scope {
+                    next.next().unwrap_or(*pid)
+                } else {
+                    *pid
+                }
+            })
+            .collect();
 
         let tx = conn
             .transaction()
@@ -428,33 +527,6 @@ impl HistoryStore {
         write_pin_orders(&tx, &ids)?;
         tx.commit()
             .map_err(|err| StorageError::Database(format!("move pin commit failed: {err}")))?;
-        Ok(true)
-    }
-
-    /// Moves pinned item `id` into the slot currently held by pinned item `target` (drag and
-    /// drop). Dragging downwards lands after `target`, upwards lands before it. Returns `false`
-    /// when either item is not pinned or both are the same item.
-    pub fn move_pinned_to(&self, id: ClipItemId, target: ClipItemId) -> Result<bool, StorageError> {
-        if id == target {
-            return Ok(false);
-        }
-        let mut conn = self.lock_conn()?;
-        let mut ids = load_pinned_ids(&conn)?;
-        let (Some(pos), Some(target_pos)) = (
-            ids.iter().position(|pid| *pid == id.0),
-            ids.iter().position(|pid| *pid == target.0),
-        ) else {
-            return Ok(false);
-        };
-        let moved = ids.remove(pos);
-        ids.insert(target_pos, moved);
-
-        let tx = conn
-            .transaction()
-            .map_err(|err| StorageError::Database(format!("drop pin tx failed: {err}")))?;
-        write_pin_orders(&tx, &ids)?;
-        tx.commit()
-            .map_err(|err| StorageError::Database(format!("drop pin commit failed: {err}")))?;
         Ok(true)
     }
 
@@ -932,27 +1004,31 @@ impl HistoryStore {
     }
 }
 
-fn read_pin_order(conn: &Connection, id: ClipItemId) -> Result<Option<i64>, StorageError> {
-    let row: Option<Option<i64>> = conn
+fn read_pin_state(
+    conn: &Connection,
+    id: ClipItemId,
+) -> Result<(Option<i64>, String), StorageError> {
+    let row: Option<(Option<i64>, String)> = conn
         .query_row(
-            "SELECT pin_order FROM clip_items WHERE id = ?1",
+            "SELECT pin_order, pin_scope FROM clip_items WHERE id = ?1",
             params![id.0],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()
         .map_err(|err| StorageError::Database(format!("read pin_order failed: {err}")))?;
     row.ok_or_else(|| StorageError::NotFound(id.to_string()))
 }
 
-/// Loads pinned item IDs in display order.
-fn load_pinned_ids(conn: &Connection) -> Result<Vec<i64>, StorageError> {
+/// Loads every pinned item ID with its tab scope, in global pin order.
+fn load_pinned(conn: &Connection) -> Result<Vec<(i64, String)>, StorageError> {
     let mut stmt = conn
         .prepare(
-            "SELECT id FROM clip_items WHERE pin_order IS NOT NULL ORDER BY pin_order ASC, id ASC",
+            "SELECT id, pin_scope FROM clip_items WHERE pin_order IS NOT NULL
+             ORDER BY pin_order ASC, id ASC",
         )
         .map_err(|err| StorageError::Database(format!("pinned ids prepare failed: {err}")))?;
     let rows = stmt
-        .query_map([], |r| r.get::<_, i64>(0))
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
         .map_err(|err| StorageError::Database(format!("pinned ids query failed: {err}")))?;
     let mut out = Vec::new();
     for row in rows {

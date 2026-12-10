@@ -1102,7 +1102,7 @@ impl HistoryPanel {
     /// Pins (appending to the end of the pinned list) or unpins `id`, keeping it selected.
     fn set_item_pinned(&mut self, id: ClipItemId, pinned: bool, cx: &mut Context<'_, Self>) {
         let res = if pinned {
-            self.runtime.service.pin_item(id)
+            self.runtime.service.pin_item_in(id, self.active_tab)
         } else {
             self.runtime.service.unpin_item(id)
         };
@@ -1118,7 +1118,11 @@ impl HistoryPanel {
     /// Reorders a pinned item and keeps the selection on it.
     /// Drops pinned item `id` into the slot of pinned item `target` (drag-to-reorder).
     fn drop_pinned_onto(&mut self, id: ClipItemId, target: ClipItemId, cx: &mut Context<'_, Self>) {
-        match self.runtime.service.move_pinned_to(id, target) {
+        match self
+            .runtime
+            .service
+            .move_pinned_to_in(id, target, self.active_tab)
+        {
             Ok(true) => {
                 self.item_cache.remove(&id);
                 self.refresh_items(cx);
@@ -1206,7 +1210,7 @@ impl HistoryPanel {
     }
 
     fn move_pinned_item(&mut self, id: ClipItemId, step: PinMove, cx: &mut Context<'_, Self>) {
-        match self.runtime.service.move_pinned(id, step) {
+        match self.runtime.service.move_pinned_in(id, step, self.active_tab) {
             Ok(true) => {
                 self.item_cache.remove(&id);
                 self.refresh_items(cx);

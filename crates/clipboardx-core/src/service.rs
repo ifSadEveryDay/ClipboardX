@@ -268,6 +268,31 @@ impl ClipboardService {
         Ok(self.store.pin_item(id)?)
     }
 
+    /// Pins an item to the top of one filter tab only.
+    pub fn pin_item_in(&self, id: ClipItemId, tab: FilterTab) -> Result<(), ClipboardXError> {
+        Ok(self.store.pin_item_in(id, tab)?)
+    }
+
+    /// Reorders a pin inside one filter tab; returns `false` when nothing moved.
+    pub fn move_pinned_in(
+        &self,
+        id: ClipItemId,
+        step: PinMove,
+        tab: FilterTab,
+    ) -> Result<bool, ClipboardXError> {
+        Ok(self.store.move_pinned_in(id, step, tab)?)
+    }
+
+    /// Drops a pin onto another pin's slot inside one filter tab.
+    pub fn move_pinned_to_in(
+        &self,
+        id: ClipItemId,
+        target: ClipItemId,
+        tab: FilterTab,
+    ) -> Result<bool, ClipboardXError> {
+        Ok(self.store.move_pinned_to_in(id, target, tab)?)
+    }
+
     /// Releases an item from the pin-to-top list.
     pub fn unpin_item(&self, id: ClipItemId) -> Result<(), ClipboardXError> {
         Ok(self.store.unpin_item(id)?)

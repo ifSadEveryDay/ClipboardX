@@ -214,7 +214,7 @@ fn migrates_v1_database_renaming_favorites_and_adding_pin_order() {
 
     {
         let conn = open_raw(&dir).unwrap();
-        assert_eq!(history_schema_version(&conn).unwrap(), 2);
+        assert_eq!(history_schema_version(&conn).unwrap(), HISTORY_SCHEMA_VERSION);
         let mut stmt = conn.prepare("PRAGMA table_info(clip_items)").unwrap();
         let cols: Vec<String> = stmt
             .query_map([], |r| r.get::<_, String>(1))
@@ -256,7 +256,8 @@ fn pin_unpin_and_move_keep_compact_order_and_lists_put_pins_first() {
     store.pin_item(a).unwrap();
     assert_eq!(pin_orders(&store, &[a, c]).unwrap(), vec![Some(1), Some(2)]);
     assert_eq!(ids(&store, FilterTab::All, "").unwrap(), vec![a, c, d, b]);
-    assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![a, c, d, b]);
+    // Pins set in All only lift items in All; the Text tab keeps recency order.
+    assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![d, c, b, a]);
     // SQL recall for a query also returns pinned items first.
     assert_eq!(
         ids(&store, FilterTab::All, "note").unwrap(),
@@ -379,5 +380,39 @@ fn retention_and_clear_exempt_pinned_items() {
     assert_eq!(store.clear_unpinned().unwrap(), 1);
     assert!(store.get_item(recent).is_err());
     assert_eq!(ids(&store, FilterTab::All, "").unwrap(), vec![old_pinned]);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn pins_only_apply_to_the_tab_they_were_set_in() {
+    let dir = temp_dir("scoped").unwrap();
+    let store = open_store(&dir).unwrap();
+    let a = store.upsert_item(&record("alpha", 10)).unwrap();
+    let b = store.upsert_item(&record("bravo", 20)).unwrap();
+    let c = store.upsert_item(&record("charlie", 30)).unwrap();
+
+    store.pin_item_in(a, FilterTab::Text).unwrap();
+    assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![a, c, b]);
+    assert_eq!(ids(&store, FilterTab::All, "").unwrap(), vec![c, b, a]);
+    let all = store.query_summaries(FilterTab::All, None, "", 10).unwrap();
+    assert!(all.iter().all(|s| s.pin_order.is_none()));
+
+    // Pins in different tabs reorder independently.
+    store.pin_item_in(b, FilterTab::All).unwrap();
+    store.pin_item_in(c, FilterTab::Text).unwrap();
+    assert_eq!(ids(&store, FilterTab::All, "").unwrap(), vec![b, c, a]);
+    assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![a, c, b]);
+    assert!(store.move_pinned_in(c, PinMove::Top, FilterTab::Text).unwrap());
+    assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![c, a, b]);
+    assert_eq!(ids(&store, FilterTab::All, "").unwrap(), vec![b, c, a]);
+    assert!(!store.move_pinned_in(b, PinMove::Up, FilterTab::Text).unwrap());
+    assert!(store.move_pinned_to_in(a, c, FilterTab::Text).unwrap());
+    assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![a, c, b]);
+
+    // Pinning in another tab moves the pin there.
+    store.pin_item_in(a, FilterTab::All).unwrap();
+    assert_eq!(ids(&store, FilterTab::All, "").unwrap(), vec![b, a, c]);
+    assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![c, b, a]);
+
     let _ = fs::remove_dir_all(dir);
 }
