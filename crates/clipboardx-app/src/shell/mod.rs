@@ -14,14 +14,15 @@ use clipboardx_model::{
 use clipboardx_platform::hotkey::TriggerOutcome;
 use clipboardx_platform::{
     HoverPopupPlacement, TrayAction, WindowResizeEdge, apply_own_window_visual_bounds,
-    bring_own_window_to_front, clip_own_window_to_visual, configure_custom_shadow_window, configure_transient_popup_window,
-    cursor_screen_pos, cursor_screen_y, foreground_caret_screen_rect, is_any_mouse_button_down,
-    is_cursor_over_hover_preview, is_cursor_over_own_window, is_left_mouse_button_down,
-    monitor_work_area_at, move_own_window_visual_to, own_window_monitor_work_area,
-    own_window_visual_origin, own_window_visual_rect, position_hover_preview_popup,
-    predict_clamped_visual_origin, remember_own_window_hwnd, reset_hover_preview_popup_hwnd,
-    reset_transient_popup_hwnd, resize_own_window_clamped, set_own_window_topmost,
-    snap_capsule_after_drag, trim_process_working_set,
+    bring_own_window_to_front, clip_own_window_to_visual, configure_custom_shadow_window,
+    configure_transient_popup_window, cursor_screen_pos, cursor_screen_y,
+    foreground_caret_screen_rect, is_any_mouse_button_down, is_cursor_over_hover_preview,
+    is_cursor_over_own_window, is_left_mouse_button_down, monitor_work_area_at,
+    move_own_window_visual_to, own_window_monitor_work_area, own_window_visual_origin,
+    own_window_visual_rect, position_hover_preview_popup, predict_clamped_visual_origin,
+    remember_own_window_hwnd, reset_hover_preview_popup_hwnd, reset_transient_popup_hwnd,
+    resize_own_window_clamped, set_own_window_topmost, snap_capsule_after_drag,
+    trim_process_working_set,
 };
 #[cfg(target_os = "windows")]
 use clipboardx_platform::{
