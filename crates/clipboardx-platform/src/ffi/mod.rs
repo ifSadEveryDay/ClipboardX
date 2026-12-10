@@ -207,6 +207,23 @@ pub fn reset_transient_popup_hwnd() {
     }
 }
 
+/// Clips the main window's hit area (and drawing) to its visible rounded body, so the
+/// transparent shadow margin around a small surface like the mini-capsule no longer swallows
+/// clicks meant for other apps. `WM_NCHITTEST`'s `HTTRANSPARENT` only passes clicks to windows
+/// of the same thread, so a window region is the only thing other processes respect.
+/// The region drops itself as soon as the window is resized, so an expanding panel is never
+/// clipped; call again after each capsule placement.
+pub fn clip_own_window_to_visual(enabled: bool) {
+    #[cfg(target_os = "windows")]
+    {
+        windows_impl::clip_own_window_to_visual(enabled);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = enabled;
+    }
+}
+
 /// Disables OS DWM non-client shadow/rounding and installs `WM_NCHITTEST` pass-through
 /// for the transparent outer shadow margin (`phys_shadow_margin`) and corner exterior
 /// (`phys_corner_radius`), enabling arbitrary anti-aliased custom-rounded shadows.
@@ -681,8 +698,8 @@ mod windows_impl {
         DwmSetWindowAttribute,
     };
     use windows::Win32::Graphics::Gdi::{
-        ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
-        MonitorFromWindow,
+        ClientToScreen, CreateRoundRectRgn, GetMonitorInfoW, HRGN, MONITOR_DEFAULTTONEAREST,
+        MONITORINFO, MonitorFromPoint, MonitorFromWindow, SetWindowRgn,
     };
     use windows::Win32::System::DataExchange::{
         IsClipboardFormatAvailable, RegisterClipboardFormatW,
@@ -710,7 +727,7 @@ mod windows_impl {
         SW_SHOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
         SWP_NOZORDER, SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow, SetWindowLongPtrW,
         SetWindowPos, ShowWindow, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_MOUSEACTIVATE, WM_NCHITTEST,
-        WM_NCLBUTTONDOWN, WM_SETICON, WNDPROC, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WM_NCLBUTTONDOWN, WM_SETICON, WM_SIZE, WNDPROC, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         WS_EX_TRANSPARENT,
     };
     use windows::core::{BOOL, PCWSTR, PWSTR};
@@ -732,6 +749,56 @@ mod windows_impl {
     static ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
     static SHADOW_MARGIN_PHYS: AtomicI32 = AtomicI32::new(0);
     static CORNER_RADIUS_PHYS: AtomicI32 = AtomicI32::new(0);
+    /// Window size `(w << 32 | h)` the visual clip region was made for; 0 when none is set.
+    static CLIP_REGION_SIZE: AtomicIsize = AtomicIsize::new(0);
+    /// Extra physical pixels kept around the visible body so hover glow is not cut hard.
+    const CLIP_REGION_ALLOWANCE_PHYS: i32 = 4;
+
+    fn pack_size(w: i32, h: i32) -> isize {
+        ((w as isize) << 32) | (h as isize & 0xFFFF_FFFF)
+    }
+
+    fn clear_clip_region(hwnd: HWND) {
+        if CLIP_REGION_SIZE.swap(0, Ordering::AcqRel) != 0 {
+            // SAFETY: `hwnd` is our live window; a null region removes the window region.
+            unsafe {
+                let _ = SetWindowRgn(hwnd, None, true);
+            }
+        }
+    }
+
+    pub fn clip_own_window_to_visual(enabled: bool) {
+        let Some(hwnd) = resolve_own_hwnd() else {
+            return;
+        };
+        if !enabled {
+            clear_clip_region(hwnd);
+            return;
+        }
+        let mut rect = RECT::default();
+        // SAFETY: read-only Win32 query on our live window.
+        if unsafe { GetWindowRect(hwnd, &mut rect) }.is_err() {
+            return;
+        }
+        let w = rect.right - rect.left;
+        let h = rect.bottom - rect.top;
+        let pad = (SHADOW_MARGIN_PHYS.load(Ordering::Acquire) - CLIP_REGION_ALLOWANCE_PHYS).max(0);
+        if w <= pad * 2 || h <= pad * 2 {
+            return;
+        }
+        let r = (CORNER_RADIUS_PHYS.load(Ordering::Acquire) + CLIP_REGION_ALLOWANCE_PHYS).max(0);
+        // SAFETY: creates a GDI region in window coordinates; `SetWindowRgn` takes ownership of
+        // it on success, so it is only freed by the system.
+        unsafe {
+            let rgn: HRGN = CreateRoundRectRgn(pad, pad, w - pad + 1, h - pad + 1, r * 2, r * 2);
+            if rgn.is_invalid() {
+                return;
+            }
+            if SetWindowRgn(hwnd, Some(rgn), true) != 0 {
+                CLIP_REGION_SIZE.store(pack_size(w, h), Ordering::Release);
+            }
+        }
+    }
 
     fn register_format_id(name_utf16: &[u16]) -> u32 {
         // SAFETY: `name_utf16` is a static null-terminated UTF-16 slice valid for the call.
@@ -1171,6 +1238,23 @@ mod windows_impl {
             // Suppress GDI background erase on our DirectX-rendered transparent window to prevent
             // white/black flashes and GDI-DWM synchronization stalls during resize/morph.
             return LRESULT(1);
+        }
+        if msg == WM_SIZE {
+            // Any resize away from the clipped capsule size drops the clip region, so the
+            // expanding panel is never cut to capsule size.
+            let made_for = CLIP_REGION_SIZE.load(Ordering::Acquire);
+            if made_for != 0 {
+                let mut rect = RECT::default();
+                // SAFETY: read-only Win32 query on the live `hwnd`.
+                let now = if unsafe { GetWindowRect(hwnd, &mut rect).is_ok() } {
+                    pack_size(rect.right - rect.left, rect.bottom - rect.top)
+                } else {
+                    0
+                };
+                if now != made_for {
+                    clear_clip_region(hwnd);
+                }
+            }
         }
         if msg == WM_GETMINMAXINFO && lparam.0 != 0 {
             // SAFETY: For `WM_GETMINMAXINFO`, Win32 passes a valid mutable `MINMAXINFO` pointer in `lparam`.

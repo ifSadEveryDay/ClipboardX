@@ -22,7 +22,7 @@ pub use ffi::native_drag::{NativeDragData, NativeDragOutcome, start_native_drag}
 pub use ffi::{
     HoverPopupPlacement, SingleInstanceGuard, WindowResizeEdge, apply_own_window_visual_bounds,
     begin_native_window_drag, begin_native_window_resize, bring_own_window_to_front,
-    configure_custom_shadow_window, configure_transient_popup_window, cursor_screen_pos,
+    clip_own_window_to_visual, configure_custom_shadow_window, configure_transient_popup_window, cursor_screen_pos,
     cursor_screen_y, foreground_caret_screen_rect, hide_hover_preview_popup,
     is_any_mouse_button_down, is_cursor_over_hover_preview, is_cursor_over_own_window,
     is_left_mouse_button_down, is_own_process_foreground, list_running_desktop_apps,

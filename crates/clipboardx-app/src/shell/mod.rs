@@ -14,7 +14,7 @@ use clipboardx_model::{
 use clipboardx_platform::hotkey::TriggerOutcome;
 use clipboardx_platform::{
     HoverPopupPlacement, TrayAction, WindowResizeEdge, apply_own_window_visual_bounds,
-    bring_own_window_to_front, configure_custom_shadow_window, configure_transient_popup_window,
+    bring_own_window_to_front, clip_own_window_to_visual, configure_custom_shadow_window, configure_transient_popup_window,
     cursor_screen_pos, cursor_screen_y, foreground_caret_screen_rect, is_any_mouse_button_down,
     is_cursor_over_hover_preview, is_cursor_over_own_window, is_left_mouse_button_down,
     monitor_work_area_at, move_own_window_visual_to, own_window_monitor_work_area,
@@ -848,6 +848,9 @@ impl AppWorkspaceView {
                                     );
                                 });
                             }
+                            // Only the capsule body takes clicks; its shadow margin passes
+                            // them through to whatever app sits underneath.
+                            clip_own_window_to_visual(true);
                             let cursor_still_on_capsule =
                                 is_cursor_over_own_window().unwrap_or(false);
                             let _ = win_handle.update(cx, |_, window, cx| {
