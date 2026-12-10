@@ -226,16 +226,16 @@ fn compute_panel_bounds_from_capsule(
 
 /// Physical gap between the text caret and the summoned panel.
 const POINTER_PANEL_GAP_PHYS: i32 = 8;
-/// How far inside the panel's top-left corner the mouse pointer lands, in physical pixels, so
-/// the panel opens under the pointer and a click right after opening stays inside it.
-const MOUSE_PANEL_INSET_PHYS: i32 = 16;
+/// Horizontal gap between the mouse pointer and a mouse-following panel, in logical pixels.
+/// The pointer stays outside the panel so opening it never drops the cursor onto other text.
+const MOUSE_PANEL_GAP_LOGICAL: f32 = 10.0;
 
 /// Where a pointer-following panel anchors, in physical screen pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PointerAnchor {
     /// Text caret rectangle `(left, top, right, bottom)`; the panel opens below the line.
     Caret((i32, i32, i32, i32)),
-    /// Mouse position; the panel opens with the pointer just inside its top-left corner.
+    /// Mouse position; the panel opens beside the pointer, a small gap to its right.
     Mouse((i32, i32)),
 }
 
@@ -248,26 +248,34 @@ impl PointerAnchor {
     }
 }
 
-/// Places a panel with the mouse pointer `inset` pixels inside its top-left corner, shifted
-/// as needed to stay inside `work_area` minus `margin`.
-fn place_panel_under_mouse(
+/// Places a panel beside the mouse pointer: its left edge `gap` pixels right of the pointer
+/// and its top level with it, flipped to the pointer's left when the right side has no room,
+/// and always clamped inside `work_area` minus `margin`.
+fn place_panel_beside_mouse(
     mouse: (i32, i32),
     work_area: (i32, i32, i32, i32),
     phys_panel_w: i32,
     phys_panel_h: i32,
-    inset: i32,
+    gap: i32,
     margin: i32,
 ) -> (i32, i32) {
     let (wl, wt, wr, wb) = work_area;
     let margin = margin.max(0);
+    let gap = gap.max(0);
     let min_x = wl + margin;
     let max_x = (wr - phys_panel_w - margin).max(min_x);
     let min_y = wt + margin;
     let max_y = (wb - phys_panel_h - margin).max(min_y);
-    (
-        (mouse.0 - inset).clamp(min_x, max_x),
-        (mouse.1 - inset).clamp(min_y, max_y),
-    )
+    let right = mouse.0 + gap;
+    let left = mouse.0 - gap - phys_panel_w;
+    let x = if right <= max_x {
+        right
+    } else if left >= min_x {
+        left
+    } else {
+        right.clamp(min_x, max_x)
+    };
+    (x, mouse.1.clamp(min_y, max_y))
 }
 
 /// Places a `phys_panel_w × phys_panel_h` panel next to `anchor` (`left, top, right, bottom`,
@@ -319,6 +327,7 @@ fn pointer_panel_origin(
     phys_panel_w: i32,
     phys_panel_h: i32,
     phys_margin: i32,
+    scale: f32,
 ) -> Option<(i32, i32)> {
     let (ax, ay) = anchor.point();
     let work = monitor_work_area_at(ax, ay)?;
@@ -331,12 +340,12 @@ fn pointer_panel_origin(
             POINTER_PANEL_GAP_PHYS,
             phys_margin,
         ),
-        PointerAnchor::Mouse(pt) => place_panel_under_mouse(
+        PointerAnchor::Mouse(pt) => place_panel_beside_mouse(
             pt,
             work,
             phys_panel_w,
             phys_panel_h,
-            MOUSE_PANEL_INSET_PHYS,
+            (MOUSE_PANEL_GAP_LOGICAL * scale.max(0.5)).round() as i32,
             phys_margin,
         ),
     })
@@ -1619,7 +1628,7 @@ impl AppWorkspaceView {
 
         let pointer_origin = pointer_anchor
             .filter(|_| !from_hover)
-            .and_then(|anchor| pointer_panel_origin(anchor, phys_w, phys_h, phys_margin));
+            .and_then(|anchor| pointer_panel_origin(anchor, phys_w, phys_h, phys_margin, scale));
         let (target_panel_origin, from_x, from_y) = if let Some(origin) = pointer_origin {
             // Grow from the panel's own center instead of gliding across the screen.
             (
@@ -2950,7 +2959,7 @@ impl ShellController {
                         let phys_h = (LayoutSpec::WINDOW_HEIGHT * scale).round() as i32;
                         let phys_margin = (DOCK_MARGIN_LOGICAL * scale).round() as i32;
                         if let Some((x, y)) =
-                            pointer_panel_origin(anchor, phys_w, phys_h, phys_margin)
+                            pointer_panel_origin(anchor, phys_w, phys_h, phys_margin, scale)
                         {
                             move_own_window_visual_to(x, y);
                         }
@@ -3662,18 +3671,19 @@ mod tests {
     }
 
     #[test]
-    fn mouse_panel_opens_with_pointer_inside_top_left() {
-        let (x, y) = place_panel_under_mouse((500, 300), WORK, 680, 420, 16, 12);
-        assert_eq!((x, y), (484, 284));
-        let (px, py) = (500, 300);
-        assert!(px > x && px < x + 680 && py > y && py < y + 420);
+    fn mouse_panel_opens_beside_pointer_with_gap() {
+        let (x, y) = place_panel_beside_mouse((500, 300), WORK, 680, 420, 10, 12);
+        assert_eq!((x, y), (510, 300));
+        // The pointer stays outside the panel.
+        assert!(500 < x);
     }
 
     #[test]
     fn mouse_panel_shifts_to_stay_on_screen_near_edges() {
-        let (x, y) = place_panel_under_mouse((1910, 1030), WORK, 680, 420, 16, 12);
-        assert_eq!((x, y), (1920 - 680 - 12, 1040 - 420 - 12));
-        let (x2, y2) = place_panel_under_mouse((2, 2), WORK, 680, 420, 16, 12);
+        // No room on the right: flips to the pointer's left, keeping the gap.
+        let (x, y) = place_panel_beside_mouse((1910, 1030), WORK, 680, 420, 10, 12);
+        assert_eq!((x, y), (1910 - 10 - 680, 1040 - 420 - 12));
+        let (x2, y2) = place_panel_beside_mouse((2, 2), WORK, 680, 420, 10, 12);
         assert_eq!((x2, y2), (12, 12));
     }
 
