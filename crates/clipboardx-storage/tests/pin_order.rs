@@ -214,7 +214,10 @@ fn migrates_v1_database_renaming_favorites_and_adding_pin_order() {
 
     {
         let conn = open_raw(&dir).unwrap();
-        assert_eq!(history_schema_version(&conn).unwrap(), HISTORY_SCHEMA_VERSION);
+        assert_eq!(
+            history_schema_version(&conn).unwrap(),
+            HISTORY_SCHEMA_VERSION
+        );
         let mut stmt = conn.prepare("PRAGMA table_info(clip_items)").unwrap();
         let cols: Vec<String> = stmt
             .query_map([], |r| r.get::<_, String>(1))
@@ -402,10 +405,18 @@ fn pins_only_apply_to_the_tab_they_were_set_in() {
     store.pin_item_in(c, FilterTab::Text).unwrap();
     assert_eq!(ids(&store, FilterTab::All, "").unwrap(), vec![b, c, a]);
     assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![a, c, b]);
-    assert!(store.move_pinned_in(c, PinMove::Top, FilterTab::Text).unwrap());
+    assert!(
+        store
+            .move_pinned_in(c, PinMove::Top, FilterTab::Text)
+            .unwrap()
+    );
     assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![c, a, b]);
     assert_eq!(ids(&store, FilterTab::All, "").unwrap(), vec![b, c, a]);
-    assert!(!store.move_pinned_in(b, PinMove::Up, FilterTab::Text).unwrap());
+    assert!(
+        !store
+            .move_pinned_in(b, PinMove::Up, FilterTab::Text)
+            .unwrap()
+    );
     assert!(store.move_pinned_to_in(a, c, FilterTab::Text).unwrap());
     assert_eq!(ids(&store, FilterTab::Text, "").unwrap(), vec![a, c, b]);
 

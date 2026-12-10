@@ -1210,7 +1210,11 @@ impl HistoryPanel {
     }
 
     fn move_pinned_item(&mut self, id: ClipItemId, step: PinMove, cx: &mut Context<'_, Self>) {
-        match self.runtime.service.move_pinned_in(id, step, self.active_tab) {
+        match self
+            .runtime
+            .service
+            .move_pinned_in(id, step, self.active_tab)
+        {
             Ok(true) => {
                 self.item_cache.remove(&id);
                 self.refresh_items(cx);

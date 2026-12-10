@@ -223,9 +223,8 @@ impl HistoryStore {
     ) -> Result<Vec<SearchCandidate>, StorageError> {
         let mut clauses = Vec::new();
         // `?1` is always the pin scope of the tab being listed (see `SCOPED_PIN_SQL`).
-        let mut bind_vals: Vec<rusqlite::types::Value> = vec![rusqlite::types::Value::Text(
-            pin_scope_key(tab).to_owned(),
-        )];
+        let mut bind_vals: Vec<rusqlite::types::Value> =
+            vec![rusqlite::types::Value::Text(pin_scope_key(tab).to_owned())];
 
         match tab {
             FilterTab::All | FilterTab::Accounts => {}
@@ -415,7 +414,10 @@ impl HistoryStore {
         if read_pin_state(&conn, id)?.0.is_none() {
             return Ok(());
         }
-        let mut ids: Vec<i64> = load_pinned(&conn)?.into_iter().map(|(pid, _)| pid).collect();
+        let mut ids: Vec<i64> = load_pinned(&conn)?
+            .into_iter()
+            .map(|(pid, _)| pid)
+            .collect();
         ids.retain(|pid| *pid != id.0);
         let tx = conn
             .transaction()
