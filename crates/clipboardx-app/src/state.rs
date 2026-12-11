@@ -544,6 +544,7 @@ impl AppRuntime {
     /// it. `slim` picks which width slot (compact or two-column) the width belongs to.
     pub fn remember_panel_size(&self, slim: bool, width: u32, height: u32) {
         let to_save = if let Ok(mut cfg) = self.config.lock() {
+            let cfg = &mut *cfg;
             let slot = if slim {
                 &mut cfg.panel_slim_width
             } else {
