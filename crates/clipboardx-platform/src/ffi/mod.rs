@@ -270,6 +270,19 @@ pub fn configure_transient_popup_window(
     }
 }
 
+/// Returns the panel's physical visual size `(w, h)` once after the user finishes dragging a
+/// resize edge, or `None` when no user resize finished since the last call.
+pub fn take_user_resized_visual_size() -> Option<(i32, i32)> {
+    #[cfg(target_os = "windows")]
+    {
+        windows_impl::take_user_resized_visual_size()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
 /// Returns the current physical screen visual rect `(left, top, right, bottom)` of the main
 /// floating window (excluding the transparent outer shadow margin).
 pub fn own_window_visual_rect() -> Option<(i32, i32, i32, i32)> {
@@ -685,7 +698,7 @@ mod windows_impl {
     #![allow(unsafe_code)]
 
     use std::path::Path;
-    use std::sync::atomic::{AtomicI32, AtomicIsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 
     use clipboardx_model::{ForegroundWindowToken, PlatformError};
     use windows::Win32::Foundation::{
@@ -726,9 +739,9 @@ mod windows_impl {
         LR_SHARED, LoadImageW, MA_NOACTIVATE, MINMAXINFO, PostMessageW, SW_HIDE, SW_RESTORE,
         SW_SHOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
         SWP_NOZORDER, SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow, SetWindowLongPtrW,
-        SetWindowPos, ShowWindow, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_MOUSEACTIVATE, WM_NCHITTEST,
-        WM_NCLBUTTONDOWN, WM_SETICON, WM_SIZE, WNDPROC, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TRANSPARENT,
+        SetWindowPos, ShowWindow, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
+        WM_MOUSEACTIVATE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_SETICON, WM_SIZE, WM_SIZING, WNDPROC,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::{BOOL, PCWSTR, PWSTR};
 
@@ -751,6 +764,10 @@ mod windows_impl {
     static CORNER_RADIUS_PHYS: AtomicI32 = AtomicI32::new(0);
     /// Window size `(w << 32 | h)` the visual clip region was made for; 0 when none is set.
     static CLIP_REGION_SIZE: AtomicIsize = AtomicIsize::new(0);
+    /// Set while the user drags a resize edge (`WM_SIZING` seen in the current size/move loop).
+    static USER_SIZING: AtomicBool = AtomicBool::new(false);
+    /// Visual size `(w << 32 | h)` left by the last finished user resize; 0 when consumed.
+    static USER_RESIZED_SIZE: AtomicIsize = AtomicIsize::new(0);
     /// Extra physical pixels kept around the visible body so hover glow is not cut hard.
     const CLIP_REGION_ALLOWANCE_PHYS: i32 = 4;
 
@@ -1256,6 +1273,22 @@ mod windows_impl {
                 }
             }
         }
+        if msg == WM_SIZING {
+            USER_SIZING.store(true, Ordering::Release);
+        }
+        if msg == WM_EXITSIZEMOVE && USER_SIZING.swap(false, Ordering::AcqRel) {
+            let mut rect = RECT::default();
+            // SAFETY: read-only Win32 query on the live `hwnd`.
+            if unsafe { GetWindowRect(hwnd, &mut rect).is_ok() } {
+                let pad = SHADOW_MARGIN_PHYS.load(Ordering::Acquire).max(0) * 2;
+                let (nc_w, nc_h) = non_client_size_delta(hwnd);
+                let w = rect.right - rect.left - pad - nc_w;
+                let h = rect.bottom - rect.top - pad - nc_h;
+                if w > 0 && h > 0 {
+                    USER_RESIZED_SIZE.store(pack_size(w, h), Ordering::Release);
+                }
+            }
+        }
         if msg == WM_GETMINMAXINFO && lparam.0 != 0 {
             // SAFETY: For `WM_GETMINMAXINFO`, Win32 passes a valid mutable `MINMAXINFO` pointer in `lparam`.
             // Lowering `ptMinTrackSize` allows the borderless window to shrink down to the 38x58 mini-capsule
@@ -1507,6 +1540,14 @@ mod windows_impl {
                 None
             }
         }
+    }
+
+    pub fn take_user_resized_visual_size() -> Option<(i32, i32)> {
+        let packed = USER_RESIZED_SIZE.swap(0, Ordering::AcqRel);
+        if packed == 0 {
+            return None;
+        }
+        Some(((packed >> 32) as i32, (packed & 0xFFFF_FFFF) as i32))
     }
 
     pub fn own_window_visual_rect() -> Option<(i32, i32, i32, i32)> {

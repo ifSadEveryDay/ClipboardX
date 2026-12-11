@@ -30,8 +30,8 @@ pub use ffi::{
     own_window_monitor_work_area, own_window_visual_origin, own_window_visual_rect,
     position_hover_preview_popup, predict_clamped_visual_origin, remember_own_window_hwnd,
     reset_hover_preview_popup_hwnd, reset_transient_popup_hwnd, resize_own_window_clamped,
-    set_own_window_topmost, snap_capsule_after_drag, trim_process_working_set,
-    try_acquire_single_instance,
+    set_own_window_topmost, snap_capsule_after_drag, take_user_resized_visual_size,
+    trim_process_working_set, try_acquire_single_instance,
 };
 pub use hotkey::{
     CapturedHotkeyEvent, HotkeyCaptureGuard, HotkeyService, HotkeyTriggerStateMachine,

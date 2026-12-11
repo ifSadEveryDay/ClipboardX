@@ -239,6 +239,15 @@ pub struct AppConfig {
     pub font_scale: UiFontScale,
     #[serde(default)]
     pub popup_position: PopupPosition,
+    /// Panel height the user last resized to, in logical pixels; `None` uses the default.
+    #[serde(default)]
+    pub panel_height: Option<u32>,
+    /// Two-column panel width the user last resized to, in logical pixels.
+    #[serde(default)]
+    pub panel_dual_width: Option<u32>,
+    /// Compact (single-column) panel width the user last resized to, in logical pixels.
+    #[serde(default)]
+    pub panel_slim_width: Option<u32>,
     pub vault_unlock_policy: VaultUnlockPolicy,
     pub vault_timeout_minutes: u32,
     pub ignore_confidential_clipboard: bool,
@@ -301,6 +310,9 @@ impl Default for AppConfig {
             window_vibrancy: false,
             font_scale: UiFontScale::Standard,
             popup_position: PopupPosition::Default,
+            panel_height: None,
+            panel_dual_width: None,
+            panel_slim_width: None,
             vault_unlock_policy: VaultUnlockPolicy::PromptWithTimeout,
             vault_timeout_minutes: 10,
             ignore_confidential_clipboard: true,

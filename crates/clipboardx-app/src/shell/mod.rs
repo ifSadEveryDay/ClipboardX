@@ -8,8 +8,8 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use clipboardx_model::{
-    CapsuleExpandTrigger, HotkeyEventKind, LayoutSpec, PlatformBridge, PopupPosition, SettingsTab,
-    ThemeId, WindowBlurBehavior,
+    AppConfig, CapsuleExpandTrigger, HotkeyEventKind, LayoutSpec, PlatformBridge, PopupPosition,
+    SettingsTab, ThemeId, WindowBlurBehavior,
 };
 use clipboardx_platform::hotkey::TriggerOutcome;
 use clipboardx_platform::{
@@ -22,7 +22,7 @@ use clipboardx_platform::{
     own_window_visual_rect, position_hover_preview_popup, predict_clamped_visual_origin,
     remember_own_window_hwnd, reset_hover_preview_popup_hwnd, reset_transient_popup_hwnd,
     resize_own_window_clamped, set_own_window_topmost, snap_capsule_after_drag,
-    trim_process_working_set,
+    take_user_resized_visual_size, trim_process_working_set,
 };
 #[cfg(target_os = "windows")]
 use clipboardx_platform::{
@@ -222,6 +222,37 @@ fn compute_panel_bounds_from_capsule(
             (px_x, px_y, Some((cap_l - px_x, cap_t - px_y)))
         }
     }
+}
+
+/// Smallest panel width/height a remembered size may shrink to, in logical pixels.
+const MIN_PANEL_WIDTH_LOGICAL: u32 = 260;
+const MIN_PANEL_HEIGHT_LOGICAL: u32 = 240;
+/// Largest remembered panel size, so a bad value never opens a giant window.
+const MAX_PANEL_SIDE_LOGICAL: u32 = 4000;
+
+fn clamp_panel_size(w: u32, h: u32) -> (u32, u32) {
+    (
+        w.clamp(MIN_PANEL_WIDTH_LOGICAL, MAX_PANEL_SIDE_LOGICAL),
+        h.clamp(MIN_PANEL_HEIGHT_LOGICAL, MAX_PANEL_SIDE_LOGICAL),
+    )
+}
+
+/// `(two-column width, compact width, height)` of the full panel for `cfg`: the remembered
+/// size when there is one, otherwise the layout defaults.
+fn panel_dims_for(cfg: &AppConfig) -> (f32, f32, f32) {
+    let w = |v: Option<u32>, default: f32| {
+        v.map_or(default, |v| {
+            v.clamp(MIN_PANEL_WIDTH_LOGICAL, MAX_PANEL_SIDE_LOGICAL) as f32
+        })
+    };
+    let h = cfg.panel_height.map_or(LayoutSpec::WINDOW_HEIGHT, |v| {
+        v.clamp(MIN_PANEL_HEIGHT_LOGICAL, MAX_PANEL_SIDE_LOGICAL) as f32
+    });
+    (
+        w(cfg.panel_dual_width, LayoutSpec::WINDOW_DUAL_WIDTH),
+        w(cfg.panel_slim_width, LayoutSpec::WINDOW_SLIM_WIDTH),
+        h,
+    )
 }
 
 /// Physical gap between the text caret and the summoned panel.
@@ -882,15 +913,12 @@ impl AppWorkspaceView {
                         target_height,
                         apply_slim,
                     } => {
-                        self.locked_shell_rect = Some((
-                            morph.to_x,
-                            morph.to_y,
-                            LayoutSpec::WINDOW_SLIM_WIDTH,
-                            target_height,
-                        ));
+                        let (_, slim_w, _) = self.panel_dims();
+                        self.locked_shell_rect =
+                            Some((morph.to_x, morph.to_y, slim_w, target_height));
                         let scale = window.scale_factor();
                         let win_handle = window.window_handle();
-                        let phys_w = (LayoutSpec::WINDOW_SLIM_WIDTH * scale).round() as i32;
+                        let phys_w = (slim_w * scale).round() as i32;
                         let phys_h = (target_height * scale).round() as i32;
                         let edge_margin_phys = (DOCK_MARGIN_LOGICAL * scale).round() as i32;
                         self.window_geom_task = Some(cx.spawn(async move |this, cx| {
@@ -913,11 +941,7 @@ impl AppWorkspaceView {
                             };
                             if !placed {
                                 let _ = win_handle.update(cx, |_, window, _| {
-                                    resize_visual_window(
-                                        window,
-                                        LayoutSpec::WINDOW_SLIM_WIDTH,
-                                        target_height,
-                                    );
+                                    resize_visual_window(window, slim_w, target_height);
                                 });
                             }
                             let _ = win_handle.update(cx, |_, window, cx| {
@@ -1002,6 +1026,7 @@ impl AppWorkspaceView {
     /// `680px` dual-pane modes (`180ms`), interpolating exact local `(from_x, from_y)` coordinates
     /// so partial boundary clamping never produces a 1-frame jump.
     pub fn toggle_compact_animated(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let (dual_w, slim_w, _) = self.panel_dims();
         if self.page != ActivePage::History || self.stage != FloatingStage::FullPanel {
             return;
         }
@@ -1022,7 +1047,7 @@ impl AppWorkspaceView {
             let pre_origin = own_window_visual_origin();
             self.pre_expand_origin = pre_origin;
             self.expanded_settled_origin = None;
-            let phys_w = (LayoutSpec::WINDOW_DUAL_WIDTH * scale).round() as i32;
+            let phys_w = (dual_w * scale).round() as i32;
             let phys_h = (cur_h * scale).round() as i32;
             let animate = cfg.smooth_collapse_animation;
             let predicted =
@@ -1046,15 +1071,15 @@ impl AppWorkspaceView {
                             ws.shell_morph = Some(ShellMorphAnim {
                                 from_x,
                                 from_y,
-                                from_w: LayoutSpec::WINDOW_SLIM_WIDTH,
+                                from_w: slim_w,
                                 from_h: cur_h,
                                 from_r: LayoutSpec::WINDOW_RADIUS,
                                 to_x: 0.0,
                                 to_y: 0.0,
-                                to_w: LayoutSpec::WINDOW_DUAL_WIDTH,
+                                to_w: dual_w,
                                 to_h: cur_h,
                                 to_r: LayoutSpec::WINDOW_RADIUS,
-                                inner_w: LayoutSpec::WINDOW_DUAL_WIDTH,
+                                inner_w: dual_w,
                                 inner_h: cur_h,
                                 fade_content: false,
                                 glide_window: None,
@@ -1075,7 +1100,7 @@ impl AppWorkspaceView {
                 };
                 if !placed {
                     let _ = win_handle.update(cx, |_, window, _| {
-                        resize_visual_window(window, LayoutSpec::WINDOW_DUAL_WIDTH, cur_h);
+                        resize_visual_window(window, dual_w, cur_h);
                     });
                 }
 
@@ -1090,8 +1115,8 @@ impl AppWorkspaceView {
         } else {
             // Dual (680) -> Slim (328): keep HistoryPanel static at 680px while the outer GPU shell
             // morphs `(0, 0, 680) -> (to_x, to_y, 328)` over 180ms, then shrink HWND atomically.
-            let phys_dual_w = (LayoutSpec::WINDOW_DUAL_WIDTH * scale).round() as i32;
-            let phys_slim_w = (LayoutSpec::WINDOW_SLIM_WIDTH * scale).round() as i32;
+            let phys_dual_w = (dual_w * scale).round() as i32;
+            let phys_slim_w = (slim_w * scale).round() as i32;
             let phys_h = (cur_h * scale).round() as i32;
             let work_area = own_window_monitor_work_area();
             let (target_origin, to_x, to_y) = if let Some(cur_origin) = own_window_visual_origin() {
@@ -1114,29 +1139,22 @@ impl AppWorkspaceView {
                 self.history.update(cx, |h, cx| {
                     h.apply_slim_mode(true, window, cx);
                 });
-                self.schedule_clamped_resize(
-                    LayoutSpec::WINDOW_SLIM_WIDTH,
-                    cur_h,
-                    target_origin,
-                    false,
-                    window,
-                    cx,
-                );
+                self.schedule_clamped_resize(slim_w, cur_h, target_origin, false, window, cx);
                 return;
             }
 
             self.shell_morph = Some(ShellMorphAnim {
                 from_x: 0.0,
                 from_y: 0.0,
-                from_w: LayoutSpec::WINDOW_DUAL_WIDTH,
+                from_w: dual_w,
                 from_h: cur_h,
                 from_r: LayoutSpec::WINDOW_RADIUS,
                 to_x,
                 to_y,
-                to_w: LayoutSpec::WINDOW_SLIM_WIDTH,
+                to_w: slim_w,
                 to_h: cur_h,
                 to_r: LayoutSpec::WINDOW_RADIUS,
-                inner_w: LayoutSpec::WINDOW_DUAL_WIDTH,
+                inner_w: dual_w,
                 inner_h: cur_h,
                 fade_content: false,
                 glide_window: None,
@@ -1191,7 +1209,26 @@ impl AppWorkspaceView {
 
     fn current_visual_height(&self, window: &Window) -> f32 {
         let raw_h = f32::from(window.viewport_size().height) - WINDOW_SHADOW_MARGIN * 2.0;
-        raw_h.max(LayoutSpec::WINDOW_HEIGHT)
+        raw_h.max(MIN_PANEL_HEIGHT_LOGICAL as f32)
+    }
+
+    /// `(two-column width, compact width, height)` of the full panel: the size the user last
+    /// resized to, or the defaults.
+    fn panel_dims(&self) -> (f32, f32, f32) {
+        panel_dims_for(&self.runtime.snapshot_config())
+    }
+
+    /// Saves the size the user just resized the full panel to, for the next open.
+    pub fn remember_user_resize(&mut self, phys_w: i32, phys_h: i32, window: &Window, cx: &App) {
+        if self.stage != FloatingStage::FullPanel || self.shell_morph.is_some() {
+            return;
+        }
+        let scale = window.scale_factor().max(0.5);
+        let w = (phys_w as f32 / scale).round().max(0.0) as u32;
+        let h = (phys_h as f32 / scale).round().max(0.0) as u32;
+        let slim = self.page == ActivePage::History && self.history.read(cx).is_slim();
+        let (w, h) = clamp_panel_size(w, h);
+        self.runtime.remember_panel_size(slim, w, h);
     }
 
     fn ensure_settings_view(
@@ -1246,6 +1283,7 @@ impl AppWorkspaceView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let (dual_w, slim_w, _) = self.panel_dims();
         if self.page == ActivePage::Settings {
             if let Some(tab) = target_tab
                 && let Some(settings_view) = &self.settings
@@ -1276,13 +1314,13 @@ impl AppWorkspaceView {
             s.focus_self(window, cx);
         });
 
-        if slim_now || cur_visual_w < LayoutSpec::WINDOW_DUAL_WIDTH {
+        if slim_now || cur_visual_w < dual_w {
             let origin = own_window_visual_origin();
             self.pre_settings_origin = origin;
             self.settings_settled_origin = None;
             let scale = window.scale_factor().max(0.5);
             let win_handle = window.window_handle();
-            let phys_w = (LayoutSpec::WINDOW_DUAL_WIDTH * scale).round() as i32;
+            let phys_w = (dual_w * scale).round() as i32;
             let phys_h = (cur_h * scale).round() as i32;
             let phys_margin = (DOCK_MARGIN_LOGICAL * scale).round() as i32;
             let predicted = predict_clamped_visual_origin(phys_w, phys_h, origin, phys_margin);
@@ -1302,15 +1340,15 @@ impl AppWorkspaceView {
                         ws.shell_morph = Some(ShellMorphAnim {
                             from_x,
                             from_y,
-                            from_w: LayoutSpec::WINDOW_SLIM_WIDTH,
+                            from_w: slim_w,
                             from_h: cur_h,
                             from_r: LayoutSpec::WINDOW_RADIUS,
                             to_x: 0.0,
                             to_y: 0.0,
-                            to_w: LayoutSpec::WINDOW_DUAL_WIDTH,
+                            to_w: dual_w,
                             to_h: cur_h,
                             to_r: LayoutSpec::WINDOW_RADIUS,
-                            inner_w: LayoutSpec::WINDOW_DUAL_WIDTH,
+                            inner_w: dual_w,
                             inner_h: cur_h,
                             fade_content: true,
                             glide_window: None,
@@ -1329,7 +1367,7 @@ impl AppWorkspaceView {
                 };
                 if !placed {
                     let _ = win_handle.update(cx, |_, window, _| {
-                        resize_visual_window(window, LayoutSpec::WINDOW_DUAL_WIDTH, cur_h);
+                        resize_visual_window(window, dual_w, cur_h);
                     });
                 }
 
@@ -1352,6 +1390,7 @@ impl AppWorkspaceView {
     }
 
     pub fn exit_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let (dual_w, slim_w, _) = self.panel_dims();
         if self.page == ActivePage::History {
             return;
         }
@@ -1374,8 +1413,8 @@ impl AppWorkspaceView {
 
         if self.was_slim_before_settings || slim_restore {
             let scale = window.scale_factor().max(0.5);
-            let phys_dual_w = (LayoutSpec::WINDOW_DUAL_WIDTH * scale).round() as i32;
-            let phys_slim_w = (LayoutSpec::WINDOW_SLIM_WIDTH * scale).round() as i32;
+            let phys_dual_w = (dual_w * scale).round() as i32;
+            let phys_slim_w = (slim_w * scale).round() as i32;
             let phys_h = (cur_h * scale).round() as i32;
             let phys_margin = (DOCK_MARGIN_LOGICAL * scale).round() as i32;
             let work_area = own_window_monitor_work_area();
@@ -1399,15 +1438,15 @@ impl AppWorkspaceView {
             self.shell_morph = Some(ShellMorphAnim {
                 from_x: 0.0,
                 from_y: 0.0,
-                from_w: LayoutSpec::WINDOW_DUAL_WIDTH,
+                from_w: dual_w,
                 from_h: cur_h,
                 from_r: LayoutSpec::WINDOW_RADIUS,
                 to_x,
                 to_y,
-                to_w: LayoutSpec::WINDOW_SLIM_WIDTH,
+                to_w: slim_w,
                 to_h: cur_h,
                 to_r: LayoutSpec::WINDOW_RADIUS,
-                inner_w: LayoutSpec::WINDOW_SLIM_WIDTH,
+                inner_w: slim_w,
                 inner_h: cur_h,
                 fade_content: false,
                 glide_window: None,
@@ -1435,6 +1474,7 @@ impl AppWorkspaceView {
     /// into the `38x58` vertical oval mini-capsule (`220ms` zero-reflow GPU morph + landing bounce),
     /// converging to the exact physical capsule coordinates without any end-of-animation jump.
     pub fn enter_mini_capsule_idle(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let (dual_w, slim_w, _) = self.panel_dims();
         if self.stage == FloatingStage::MiniCapsuleIdle {
             return;
         }
@@ -1454,9 +1494,9 @@ impl AppWorkspaceView {
         let scale = window.scale_factor().max(0.5);
         let cur_h = self.current_visual_height(window);
         let cur_w = if self.page == ActivePage::Settings || !self.history.read(cx).is_slim() {
-            LayoutSpec::WINDOW_DUAL_WIDTH
+            dual_w
         } else {
-            LayoutSpec::WINDOW_SLIM_WIDTH
+            slim_w
         };
         let (from_x, from_y, from_w, from_h, from_r) = if let Some(m) = self.shell_morph {
             let (cx_loc, cy_loc, cw, ch, cr, _, _) = m.sample(now);
@@ -1547,6 +1587,7 @@ impl AppWorkspaceView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let (dual_w, slim_w, panel_h) = self.panel_dims();
         let now = Instant::now();
         if !from_hover {
             self.is_focused = true;
@@ -1569,11 +1610,11 @@ impl AppWorkspaceView {
             let (cx_loc, cy_loc, cw, ch, cr, _, _) = m.sample(now);
             let target_w = if self.page == ActivePage::Settings || !self.history.read(cx).is_slim()
             {
-                LayoutSpec::WINDOW_DUAL_WIDTH
+                dual_w
             } else {
-                LayoutSpec::WINDOW_SLIM_WIDTH
+                slim_w
             };
-            let target_h = LayoutSpec::WINDOW_HEIGHT;
+            let target_h = panel_h;
             if from_hover {
                 self.hover_expanded_panel = true;
             }
@@ -1615,11 +1656,11 @@ impl AppWorkspaceView {
             (CAPSULE_IDLE_WIDTH, CAPSULE_IDLE_HEIGHT, CAPSULE_IDLE_RADIUS);
 
         let target_w = if self.page == ActivePage::Settings || !self.history.read(cx).is_slim() {
-            LayoutSpec::WINDOW_DUAL_WIDTH
+            dual_w
         } else {
-            LayoutSpec::WINDOW_SLIM_WIDTH
+            slim_w
         };
-        let target_h = LayoutSpec::WINDOW_HEIGHT;
+        let target_h = panel_h;
         let scale = window.scale_factor().max(0.5);
         let win_handle = window.window_handle();
         let phys_w = (target_w * scale).round() as i32;
@@ -2885,17 +2926,15 @@ impl ShellController {
 
         self.runtime.remember_foreground_window();
 
+        let (dual_w, slim_w, panel_h) = panel_dims_for(&cfg);
         let visual_w = if open_settings_immediately || !cfg.is_compact_mode {
-            LayoutSpec::WINDOW_DUAL_WIDTH
+            dual_w
         } else {
-            LayoutSpec::WINDOW_SLIM_WIDTH
+            slim_w
         };
         let pad = WINDOW_SHADOW_MARGIN * 2.0;
 
-        let bounds = WindowBounds::centered(
-            size(px(visual_w + pad), px(LayoutSpec::WINDOW_HEIGHT + pad)),
-            cx,
-        );
+        let bounds = WindowBounds::centered(size(px(visual_w + pad), px(panel_h + pad)), cx);
         let options = WindowOptions {
             window_bounds: Some(bounds),
             titlebar: None,
@@ -2956,7 +2995,7 @@ impl ShellController {
                     if let Some(anchor) = pointer_anchor {
                         let scale = window.scale_factor().max(0.5);
                         let phys_w = (visual_w * scale).round() as i32;
-                        let phys_h = (LayoutSpec::WINDOW_HEIGHT * scale).round() as i32;
+                        let phys_h = (panel_h * scale).round() as i32;
                         let phys_margin = (DOCK_MARGIN_LOGICAL * scale).round() as i32;
                         if let Some((x, y)) =
                             pointer_panel_origin(anchor, phys_w, phys_h, phys_margin, scale)
@@ -3499,6 +3538,17 @@ impl ShellController {
             self.handle_tray_action(action, cx);
         }
 
+        if let Some((phys_w, phys_h)) = take_user_resized_visual_size()
+            && let Some((handle, view)) = &self.active_window
+        {
+            let view = view.clone();
+            let _ = handle.update(cx, |_, window, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.remember_user_resize(phys_w, phys_h, window, cx)
+                });
+            });
+        }
+
         let updates = self.runtime.drain_ui_events();
         if !updates.is_empty() {
             if updates.contains(&UiEvent::ActivateExistingInstance) {
@@ -3668,6 +3718,24 @@ mod tests {
         let second = (1920, 0, 3840, 1040);
         let (x2, y2) = place_panel_near_anchor((2000, 50, 2000, 50), second, 680, 420, 8, 12);
         assert_eq!((x2, y2), (2000, 58));
+    }
+
+    #[test]
+    fn panel_dims_use_remembered_size_and_clamp_it() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(
+            panel_dims_for(&cfg),
+            (
+                LayoutSpec::WINDOW_DUAL_WIDTH,
+                LayoutSpec::WINDOW_SLIM_WIDTH,
+                LayoutSpec::WINDOW_HEIGHT
+            )
+        );
+        cfg.panel_dual_width = Some(900);
+        cfg.panel_slim_width = Some(10);
+        cfg.panel_height = Some(600);
+        assert_eq!(panel_dims_for(&cfg), (900.0, 260.0, 600.0));
+        assert_eq!(clamp_panel_size(9000, 100), (4000, 240));
     }
 
     #[test]

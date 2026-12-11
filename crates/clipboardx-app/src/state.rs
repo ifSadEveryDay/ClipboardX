@@ -540,6 +540,32 @@ impl AppRuntime {
         snapshot
     }
 
+    /// Remembers the panel size the user resized to (logical pixels) so the next open reuses
+    /// it. `slim` picks which width slot (compact or two-column) the width belongs to.
+    pub fn remember_panel_size(&self, slim: bool, width: u32, height: u32) {
+        let to_save = if let Ok(mut cfg) = self.config.lock() {
+            let slot = if slim {
+                &mut cfg.panel_slim_width
+            } else {
+                &mut cfg.panel_dual_width
+            };
+            if *slot == Some(width) && cfg.panel_height == Some(height) {
+                return;
+            }
+            *slot = Some(width);
+            cfg.panel_height = Some(height);
+            Some(cfg.clone())
+        } else {
+            None
+        };
+        if let Some(cfg_snap) = to_save {
+            let store = self.config_store.clone();
+            thread::spawn(move || {
+                let _ = store.save(&cfg_snap);
+            });
+        }
+    }
+
     pub fn set_compact_mode(&self, compact: bool) {
         let to_save = if let Ok(mut cfg) = self.config.lock() {
             if cfg.is_compact_mode == compact {
