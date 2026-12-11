@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use clipboardx_core::{
     AppPaths, CbxArchive, CbxExportStats, CbxImportStats, ClipboardService, ConfigStore,
@@ -162,6 +162,9 @@ pub struct AppRuntime {
     pub suppressor: SelfWriteSuppressor,
     pub paused: Arc<AtomicBool>,
     pub hotkey_service: Mutex<Option<HotkeyService>>,
+    /// While set, missing global shortcuts are re-registered about once a second until the
+    /// deadline: right after an update the old process may still hold them for a moment.
+    hotkey_retry: Mutex<Option<HotkeyRetry>>,
     pub trigger_sm: Mutex<HotkeyTriggerStateMachine>,
     pub tray: Mutex<Option<TrayService>>,
     pub last_foreground: Mutex<Option<ForegroundWindowToken>>,
@@ -170,6 +173,17 @@ pub struct AppRuntime {
     ui_rx: Mutex<Receiver<UiEvent>>,
     ui_tx: Sender<UiEvent>,
 }
+
+#[derive(Debug, Clone, Copy)]
+struct HotkeyRetry {
+    deadline: Instant,
+    next_attempt: Instant,
+}
+
+/// How long startup keeps retrying shortcuts that another process (usually the instance
+/// being replaced by an update) still holds.
+const HOTKEY_RETRY_WINDOW: Duration = Duration::from_secs(30);
+const HOTKEY_RETRY_INTERVAL: Duration = Duration::from_millis(800);
 
 impl AppRuntime {
     /// Initializes directories, master keys, encrypted history & vault stores,
@@ -280,6 +294,16 @@ impl AppRuntime {
                 None
             }
         };
+        let hotkey_retry = hotkey_service
+            .as_ref()
+            .is_none_or(|svc| !svc.is_complete())
+            .then(|| {
+                let now = Instant::now();
+                HotkeyRetry {
+                    deadline: now + HOTKEY_RETRY_WINDOW,
+                    next_attempt: now + HOTKEY_RETRY_INTERVAL,
+                }
+            });
 
         let tray = match TrayService::create(
             &t!("tray.show_hide"),
@@ -339,6 +363,7 @@ impl AppRuntime {
             suppressor,
             paused,
             hotkey_service: Mutex::new(hotkey_service),
+            hotkey_retry: Mutex::new(hotkey_retry),
             trigger_sm: Mutex::new(HotkeyTriggerStateMachine::new()),
             tray: Mutex::new(tray),
             last_foreground: Mutex::new(None),
@@ -695,6 +720,7 @@ impl AppRuntime {
     /// Consumes and translates global hotkey state transitions cleanly.
     pub fn handle_hotkey_tick(&self) -> (Option<HotkeyEventKind>, TriggerOutcome) {
         let cfg = self.snapshot_config();
+        self.retry_missing_hotkeys(&cfg);
         let ev = self
             .hotkey_service
             .lock()
@@ -713,6 +739,60 @@ impl AppRuntime {
         };
 
         (ev, toggle_outcome)
+    }
+
+    /// Re-registers shortcuts that were unavailable at startup, while the retry window lasts.
+    fn retry_missing_hotkeys(&self, cfg: &AppConfig) {
+        let Ok(mut retry) = self.hotkey_retry.lock() else {
+            return;
+        };
+        let Some(state) = *retry else {
+            return;
+        };
+        let now = Instant::now();
+        if now < state.next_attempt {
+            return;
+        }
+        let Ok(mut guard) = self.hotkey_service.lock() else {
+            return;
+        };
+        if guard.as_ref().is_some_and(HotkeyService::is_complete) {
+            *retry = None;
+            return;
+        }
+        // Release what this process holds first so the fresh registration can take it back.
+        let previous = guard.take();
+        drop(previous);
+        match HotkeyService::register(&cfg.toggle_hotkey, &cfg.compact_hotkey, &cfg.pause_hotkey) {
+            Ok(svc) => {
+                let complete = svc.is_complete();
+                *guard = Some(svc);
+                if complete {
+                    tracing::info!("global hotkeys registered after startup retry");
+                    *retry = None;
+                    return;
+                }
+            }
+            Err(err) => {
+                tracing::debug!(error = %err, "global hotkey retry still unavailable");
+            }
+        }
+        *retry = (now < state.deadline).then_some(HotkeyRetry {
+            deadline: state.deadline,
+            next_attempt: now + HOTKEY_RETRY_INTERVAL,
+        });
+    }
+
+    /// Releases every global shortcut this process holds, so a relaunched build can
+    /// register them at once.
+    fn release_hotkeys(&self) {
+        if let Ok(mut guard) = self.hotkey_service.lock() {
+            let previous = guard.take();
+            drop(previous);
+        }
+        if let Ok(mut retry) = self.hotkey_retry.lock() {
+            *retry = None;
+        }
     }
 
     /// Returns `true` when at least one `Win+*` hotkey is currently overridden via Windows
@@ -1188,10 +1268,25 @@ impl AppRuntime {
         })?;
         match apply_atomic_binary_replacement(&staged.1, &target) {
             Ok(_) => {
+                // The new build registers the same global shortcuts as soon as it starts, and
+                // Windows refuses a shortcut another process still holds. Let go of them now.
+                self.release_hotkeys();
                 let relaunched = std::process::Command::new(&target)
                     .arg(RELAUNCH_AFTER_UPDATE_ARG)
                     .spawn()
                     .is_ok();
+                if !relaunched {
+                    // Nothing replaces this process, so keep its shortcuts working.
+                    let cfg = self.snapshot_config();
+                    if let Ok(mut guard) = self.hotkey_service.lock() {
+                        *guard = HotkeyService::register(
+                            &cfg.toggle_hotkey,
+                            &cfg.compact_hotkey,
+                            &cfg.pause_hotkey,
+                        )
+                        .ok();
+                    }
+                }
                 if let Ok(mut s) = self.update_status.lock() {
                     *s = UpdateStatus::AppliedPendingRelaunch(staged.0);
                 }

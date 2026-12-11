@@ -369,6 +369,8 @@ pub struct HotkeyService {
     compact_id: u32,
     pause_id: u32,
     registered: Vec<HotKey>,
+    /// Slots served by `RegisterHotKey` or the Windows hook; 3 when every shortcut works.
+    active_slots: usize,
     #[cfg(target_os = "windows")]
     hook: Option<WinHotkeyHook>,
 }
@@ -405,6 +407,11 @@ impl HotkeyService {
         pause_spec: &str,
     ) -> Result<Self, PlatformError> {
         Self::register_inner(toggle_spec, compact_spec, pause_spec, [true, true, true])
+    }
+
+    /// Returns `true` when all three shortcuts (toggle, compact, pause) are active.
+    pub const fn is_complete(&self) -> bool {
+        self.active_slots >= 3
     }
 
     /// Returns `true` when at least one `Win+*` slot is currently served via the Windows
@@ -504,6 +511,8 @@ impl HotkeyService {
         }
 
         #[cfg(target_os = "windows")]
+        let hook_count = hook_bindings.len();
+        #[cfg(target_os = "windows")]
         let hook = if hook_bindings.is_empty() {
             None
         } else {
@@ -516,8 +525,15 @@ impl HotkeyService {
             }
         };
 
+        #[cfg(target_os = "windows")]
+        let hooked = hook.as_ref().map_or(0, |_| hook_count);
+        #[cfg(not(target_os = "windows"))]
+        let hooked = 0;
+        let active_slots = registered.len() + hooked;
+
         Ok(Self {
             manager,
+            active_slots,
             toggle_id: toggle_hk.id(),
             compact_id: compact_hk.id(),
             pause_id: pause_hk.id(),
