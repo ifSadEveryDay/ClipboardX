@@ -15,7 +15,7 @@ use gpui_kit::{
 use rust_i18n::t;
 
 use crate::history::preview::{
-    PreparedPreview, compute_color_formats, format_relative_time, format_unix_timestamp,
+    PreparedPreview, compute_color_formats, format_clip_time, format_unix_timestamp,
     parse_url_parts, tokens_to_highlights,
 };
 use crate::shell::WINDOW_SHADOW_MARGIN;
@@ -374,7 +374,7 @@ impl HoverPreviewPopupView {
         let source = summary.source_app_name.as_deref().unwrap_or("System");
         let alias_trimmed = summary.alias.trim();
         let has_alias = !alias_trimmed.is_empty();
-        let time_str = format_relative_time(summary.updated_at_ms);
+        let time_str = format_clip_time(summary.updated_at_ms);
 
         let (kind_label, dot_color) = match summary.kind {
             ClipKind::Image => (t!("filter.image").to_string(), palette.accent_purple),

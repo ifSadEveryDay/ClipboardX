@@ -28,7 +28,7 @@ use rust_i18n::t;
 
 use crate::history::preview::{
     PreparedPreview, PreviewCallbacks, PreviewRenderProps, build_query_highlights,
-    decode_base64_bytes, format_relative_time, render_preview_card,
+    decode_base64_bytes, format_clip_time, render_preview_card,
 };
 use crate::icons::{
     AppIcon, app_icon, input_shield, is_blind_dragging, kit_icon, mark_row_drag_started,
@@ -4200,7 +4200,7 @@ fn render_clip_row(
                 SmartSubtype::Code | SmartSubtype::Json | SmartSubtype::Jwt
             ));
     let source = summary.source_app_name.as_deref().unwrap_or("System");
-    let rel_time = format_relative_time(summary.updated_at_ms);
+    let rel_time = format_clip_time(summary.updated_at_ms);
 
     let subtitle = if let Some(snippet) = summary.match_snippet.as_deref() {
         format!("{source} · {snippet}")

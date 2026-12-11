@@ -1889,7 +1889,7 @@ fn render_clean_top_meta(
             SmartSubtype::Plain => (t!("filter.text").to_string(), palette.accent_blue),
         },
     };
-    let time_str = format_relative_time(summary.updated_at_ms);
+    let time_str = format_clip_time(summary.updated_at_ms);
     let size_metric = match summary.kind {
         ClipKind::Text | ClipKind::RichText
             if matches!(summary.subtype, SmartSubtype::Json | SmartSubtype::Code) =>
@@ -2333,22 +2333,20 @@ fn render_clean_action_bar(
         .into_any_element()
 }
 
-/// Formats relative elapsed timestamps concisely for list rows and metadata.
-pub fn format_relative_time(timestamp_ms: i64) -> String {
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(timestamp_ms);
-    let diff_secs = ((now_ms - timestamp_ms) / 1000).max(0);
-    if diff_secs < 45 {
-        t!("preview.just_now").to_string()
-    } else if diff_secs < 3600 {
-        format!("{}m", (diff_secs / 60).max(1))
-    } else if diff_secs < 86_400 {
-        format!("{}h", diff_secs / 3600)
-    } else {
-        format!("{}d", diff_secs / 86_400)
-    }
+/// Formats a clip timestamp as local `MM/DD HH:MM` for list rows and metadata.
+pub fn format_clip_time(timestamp_ms: i64) -> String {
+    format_clip_time_with_offset(
+        timestamp_ms,
+        clipboardx_platform::local_utc_offset_seconds(),
+    )
+}
+
+pub(crate) fn format_clip_time_with_offset(timestamp_ms: i64, offset_secs: i32) -> String {
+    let local_secs = timestamp_ms
+        .div_euclid(1000)
+        .saturating_add(i64::from(offset_secs));
+    let (_, month, day, hour, min, _) = civil_from_unix_seconds(local_secs);
+    format!("{month:02}/{day:02} {hour:02}:{min:02}")
 }
 
 pub(crate) fn truncate_preview_block(input: &str, max_lines: usize, max_chars: usize) -> String {
@@ -2817,6 +2815,18 @@ mod tests {
         assert_eq!(info.hex, "#3B82F6");
         assert_eq!(info.rgb, "rgb(59, 130, 246)");
         assert!(info.oklch.starts_with("oklch(0.62"));
+    }
+
+    #[test]
+    fn formats_clip_time_as_month_day_hour_minute() {
+        assert_eq!(
+            format_clip_time_with_offset(1_700_000_000_000, 8 * 3600),
+            "11/15 06:13"
+        );
+        assert_eq!(
+            format_clip_time_with_offset(1_700_000_000_000, -5 * 3600),
+            "11/14 17:13"
+        );
     }
 
     #[test]
