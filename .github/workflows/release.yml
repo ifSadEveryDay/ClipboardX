@@ -165,6 +165,10 @@ jobs:
           </dict>
           </plist>
           EOF
+          # Ad-hoc sign the whole bundle so Gatekeeper reports "unverified developer"
+          # (openable via Privacy & Security > Open Anyway) instead of "damaged".
+          codesign --force --deep --sign - --timestamp=none ClipboardX.app
+          codesign --verify --deep --strict --verbose=2 ClipboardX.app
           ditto -c -k --sequesterRsrc --keepParent ClipboardX.app dist/clipboardx-macos-aarch64.zip
           mkdir -p dmg_root
           cp -R ClipboardX.app dmg_root/
